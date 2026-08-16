@@ -1,0 +1,246 @@
+import { supabase } from '../lib/supabase'
+
+/**
+ * Presentation Tier API Client
+ * 
+ * Provides an isolated service layer for the React presentation tier to interact
+ * with the Express Application / Business Logic Tier (`/api/*`).
+ */
+
+async function getAuthHeader() {
+  try {
+    const { data: { session } } = await supabase.auth.getSession()
+    if (session?.access_token) {
+      return { Authorization: `Bearer ${session.access_token}` }
+    }
+  } catch (_) {}
+  return {}
+}
+
+async function request(endpoint, options = {}) {
+  const authHeaders = await getAuthHeader()
+  const headers = {
+    'Content-Type': 'application/json',
+    ...authHeaders,
+    ...(options.headers || {}),
+  }
+
+  const url = endpoint.startsWith('http') ? endpoint : `/api${endpoint}`
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  })
+
+  let payload = {}
+  try {
+    payload = await response.json()
+  } catch (_) {
+    payload = { success: response.ok }
+  }
+
+  if (!response.ok) {
+    const errorMsg = payload?.error || `HTTP ${response.status}: Request failed`
+    throw new Error(errorMsg)
+  }
+
+  return payload
+}
+
+// 1. Properties Service
+export const propertiesApi = {
+  list: async (params = {}) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '') {
+        query.append(key, String(val))
+      }
+    })
+    const res = await request(`/properties?${query.toString()}`)
+    return res.data || []
+  },
+
+  getById: async (id, recordView = false) => {
+    const res = await request(`/properties/${id}?recordView=${recordView}`)
+    return res.data
+  },
+
+  create: async (data) => {
+    const res = await request('/properties', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+
+  update: async (id, data) => {
+    const res = await request(`/properties/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+
+  delete: async (id) => {
+    return request(`/properties/${id}`, { method: 'DELETE' })
+  },
+}
+
+// 2. Viewings Service
+export const viewingsApi = {
+  list: async (params = {}) => {
+    const query = new URLSearchParams(params).toString()
+    const res = await request(`/viewings?${query}`)
+    return res.data || []
+  },
+
+  create: async (data) => {
+    const res = await request('/viewings', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+
+  updateStatus: async (id, status) => {
+    const res = await request(`/viewings/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    })
+    return res.data
+  },
+}
+
+// 3. Messages Service
+export const messagesApi = {
+  list: async (params = {}) => {
+    const query = new URLSearchParams()
+    Object.entries(params).forEach(([key, val]) => {
+      if (val) query.append(key, String(val))
+    })
+    const res = await request(`/messages?${query.toString()}`)
+    return res.data || []
+  },
+
+  send: async (data) => {
+    const res = await request('/messages', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+
+  markRead: async (userId, senderId) => {
+    return request('/messages/mark-read', {
+      method: 'POST',
+      body: JSON.stringify({ userId, senderId }),
+    })
+  },
+}
+
+// 4. Reviews Service
+export const reviewsApi = {
+  getSellerReviews: async (sellerId) => {
+    const res = await request(`/reviews/seller/${sellerId}`)
+    return res.data || { reviews: [], avgRating: 0, totalCount: 0 }
+  },
+
+  submit: async (data) => {
+    const res = await request('/reviews', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+}
+
+// 5. Favorites Service
+export const favoritesApi = {
+  list: async (userId) => {
+    const res = await request(`/favorites${userId ? `?userId=${userId}` : ''}`)
+    return res.data || []
+  },
+
+  toggle: async (userId, propertyId) => {
+    const res = await request('/favorites/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ userId, propertyId }),
+    })
+    return res.data
+  },
+}
+
+// 6. Profiles Service
+export const profilesApi = {
+  get: async (id) => {
+    const res = await request(`/profiles/${id}`)
+    return res.data
+  },
+
+  update: async (id, data) => {
+    const res = await request(`/profiles/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+
+  list: async () => {
+    const res = await request('/profiles')
+    return res.data || []
+  },
+}
+
+// 7. Admin Service
+export const adminApi = {
+  getStats: async () => {
+    const res = await request('/admin/stats')
+    return res.data
+  },
+
+  verifyProperty: async (id, isVerified) => {
+    const res = await request(`/admin/properties/${id}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ isVerified }),
+    })
+    return res.data
+  },
+
+  updateUserRole: async (userId, role) => {
+    const res = await request(`/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    })
+    return res.data
+  },
+
+  getAuditLogs: async () => {
+    const res = await request('/admin/audit-logs')
+    return res.data || []
+  },
+
+  getNotificationLogs: async () => {
+    const res = await request('/admin/notification-logs')
+    return res.data || []
+  },
+
+  getSettings: async () => {
+    const res = await request('/admin/settings')
+    return res.data || []
+  },
+
+  updateSetting: async (key, value) => {
+    const res = await request(`/admin/settings/${key}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ value }),
+    })
+    return res.data
+  },
+}
+
+// 8. Architecture Tier Telemetry Service
+export const architectureApi = {
+  getStatus: async () => {
+    const res = await request('/architecture/status')
+    return res.data
+  },
+}

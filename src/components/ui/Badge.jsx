@@ -1,0 +1,48 @@
+const VARIANT_CLASSES = {
+  blue:    'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:border dark:border-blue-850',
+  green:   'bg-green-100 text-green-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border dark:border-emerald-850',
+  red:     'bg-red-100 text-red-700 dark:bg-rose-950/60 dark:text-rose-300 dark:border dark:border-rose-850',
+  yellow:  'bg-yellow-100 text-yellow-700 dark:bg-amber-950/60 dark:text-amber-300 dark:border dark:border-amber-850',
+  orange:  'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 dark:border dark:border-orange-850',
+  teal:    'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 dark:border dark:border-teal-850',
+  slate:   'bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-300 dark:border dark:border-neutral-700',
+  sky:     'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 dark:border dark:border-sky-850',
+  emerald: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border dark:border-emerald-850',
+  violet:  'bg-violet-100 text-violet-700 dark:bg-purple-950/60 dark:text-purple-300 dark:border dark:border-purple-850',
+}
+
+const SIZE_CLASSES = {
+  sm: 'text-xs px-2 py-0.5',
+  md: 'text-sm px-2.5 py-1',
+}
+
+export default function Badge({ label, variant = 'slate', size = 'sm', className = '' }) {
+  return (
+    <span className={`inline-flex items-center font-semibold rounded-lg capitalize shadow-2xs ${VARIANT_CLASSES[variant] || VARIANT_CLASSES.slate} ${SIZE_CLASSES[size] || SIZE_CLASSES.sm} ${className}`}>
+      {label}
+    </span>
+  )
+}
+
+// Pre-built semantic badges
+export function RoleBadge({ role }) {
+  const map = { buyer: 'blue', owner: 'emerald', admin: 'red' }
+  return <Badge label={role} variant={map[role] ?? 'slate'} />
+}
+
+export function StatusBadge({ status }) {
+  const map = {
+    available: 'emerald', rented: 'orange', sold: 'slate',
+    pending: 'yellow', accepted: 'emerald', rejected: 'red',
+    sent: 'emerald', failed: 'red', active: 'emerald', suspended: 'red',
+  }
+  return <Badge label={status} variant={map[status] ?? 'slate'} />
+}
+
+export function TransactionBadge({ type }) {
+  return <Badge label={type === 'rent' ? 'Rent' : 'Sale'} variant={type === 'rent' ? 'teal' : 'red'} />
+}
+
+export function ChannelBadge({ channel }) {
+  return <Badge label={channel ? channel.toUpperCase() : ''} variant={channel === 'sms' ? 'blue' : 'green'} size="sm" />
+}
