@@ -5,6 +5,8 @@ export interface UserProfile {
   phone?: string
   role: 'buyer' | 'owner' | 'admin'
   is_active: boolean
+  is_verified?: boolean
+  email_verified?: boolean
   created_at: string
   avatar_url?: string
 }
@@ -118,3 +120,16 @@ export interface AuthenticatedUser {
   role: 'buyer' | 'owner' | 'admin'
   name: string
 }
+
+export interface EmailOtpRecord {
+  id: string
+  email: string
+  code: string
+  expires_at: number // unix timestamp ms
+  created_at: string
+  attempts: number
+  verified: boolean
+  purpose: 'registration' | 'email_verification' | 'password_reset'
+  verification_token?: string
+}
+

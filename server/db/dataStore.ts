@@ -17,6 +17,7 @@ import {
   NotificationLog,
   AuditLog,
   PlatformSetting,
+  EmailOtpRecord,
 } from '../types'
 
 /**
@@ -36,6 +37,7 @@ class DataStore {
   private notificationLogs: Map<string, NotificationLog> = new Map()
   private auditLogs: AuditLog[] = []
   private platformSettings: Map<string, PlatformSetting> = new Map()
+  private otpRecords: Map<string, EmailOtpRecord> = new Map()
 
   constructor() {
     this.seedDefaults()
@@ -577,6 +579,107 @@ class DataStore {
       } catch (_) {}
     }
     return setting
+  }
+
+  // --- OTP & EMAIL VERIFICATION ---
+  async createEmailOtp(
+    email: string,
+    purpose: 'registration' | 'email_verification' | 'password_reset' = 'registration'
+  ): Promise<{ code: string; expires_at: number; record: EmailOtpRecord }> {
+    const normalizedEmail = email.trim().toLowerCase()
+    // Generate 6 digit numeric code
+    const code = Math.floor(100000 + Math.random() * 900000).toString()
+    const expires_at = Date.now() + 10 * 60 * 1000 // 10 minutes
+
+    const record: EmailOtpRecord = {
+      id: `otp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      email: normalizedEmail,
+      code,
+      expires_at,
+      created_at: new Date().toISOString(),
+      attempts: 0,
+      verified: false,
+      purpose,
+    }
+
+    this.otpRecords.set(normalizedEmail, record)
+
+    // Log notification
+    await this.logNotification({
+      owner_id: 'system',
+      renter_id: 'system',
+      trigger_type: 'system',
+      channel: 'email',
+      message: `XProperty Verification Code: [${code}]. Valid for 10 minutes to verify ${normalizedEmail}.`,
+      status: 'delivered',
+      owner_email: normalizedEmail,
+    })
+
+    // Log security audit
+    await this.logAudit({
+      actor_id: 'auth-service',
+      actor_email: normalizedEmail,
+      action: 'OTP_DISPATCHED',
+      target_type: 'email_verification',
+      target_id: normalizedEmail,
+      target_label: `Verification code generated for ${normalizedEmail}`,
+      metadata: { purpose, expires_in_seconds: 600 },
+    })
+
+    return { code, expires_at, record }
+  }
+
+  async verifyEmailOtp(
+    email: string,
+    code: string
+  ): Promise<{ verified: boolean; error?: string; token?: string }> {
+    const normalizedEmail = email.trim().toLowerCase()
+    const record = this.otpRecords.get(normalizedEmail)
+
+    if (!record) {
+      return { verified: false, error: 'No verification code found for this email. Please request a new code.' }
+    }
+
+    if (Date.now() > record.expires_at) {
+      this.otpRecords.delete(normalizedEmail)
+      return { verified: false, error: 'Verification code has expired. Please request a fresh code.' }
+    }
+
+    if (record.attempts >= 5) {
+      this.otpRecords.delete(normalizedEmail)
+      return { verified: false, error: 'Too many incorrect attempts. Please request a new verification code.' }
+    }
+
+    if (record.code.trim() !== code.trim()) {
+      record.attempts += 1
+      return { 
+        verified: false, 
+        error: `Invalid verification code. ${Math.max(0, 5 - record.attempts)} attempts remaining.` 
+      }
+    }
+
+    // Code is valid
+    const verification_token = `vtok_${Date.now()}_${Math.random().toString(36).substring(2, 12)}`
+    record.verified = true
+    record.verification_token = verification_token
+
+    // Log security audit
+    await this.logAudit({
+      actor_id: 'auth-service',
+      actor_email: normalizedEmail,
+      action: 'OTP_VERIFIED',
+      target_type: 'email_verification',
+      target_id: normalizedEmail,
+      target_label: `Email successfully verified: ${normalizedEmail}`,
+      metadata: { token: verification_token },
+    })
+
+    return { verified: true, token: verification_token }
+  }
+
+  async getLatestOtp(email: string): Promise<EmailOtpRecord | null> {
+    const normalizedEmail = email.trim().toLowerCase()
+    return this.otpRecords.get(normalizedEmail) || null
   }
 }
 

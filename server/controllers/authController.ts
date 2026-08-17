@@ -1,0 +1,64 @@
+import { Request, Response, NextFunction } from 'express'
+import { authService } from '../services/authService'
+
+export async function sendOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, name, purpose } = req.body
+    const result = await authService.sendOtp(email, name, purpose)
+    
+    if (result.success === false) {
+      return res.status(400).json(result)
+    }
+
+    res.json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}
+
+export async function verifyOtp(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, code } = req.body
+    const result = await authService.verifyOtp(email, code)
+
+    if (!result.verified) {
+      return res.status(400).json({
+        success: false,
+        error: result.error || 'Verification failed',
+      })
+    }
+
+    res.json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}
+
+export async function finalizeRegistration(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, name, phone, role, verificationToken } = req.body
+    const result = await authService.finalizeRegistration({
+      email,
+      name,
+      phone,
+      role,
+      verificationToken,
+    })
+
+    res.status(201).json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}

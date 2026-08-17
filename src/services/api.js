@@ -244,3 +244,31 @@ export const architectureApi = {
     return res.data
   },
 }
+
+// 9. Authentication & Email OTP Verification Service
+export const authApi = {
+  sendOtp: async ({ email, name, purpose = 'registration' }) => {
+    const res = await request('/auth/send-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, name, purpose }),
+    })
+    return res.data
+  },
+
+  verifyOtp: async ({ email, code }) => {
+    const res = await request('/auth/verify-otp', {
+      method: 'POST',
+      body: JSON.stringify({ email, code }),
+    })
+    return res.data
+  },
+
+  finalizeRegistration: async (data) => {
+    const res = await request('/auth/finalize-registration', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    })
+    return res.data
+  },
+}
+

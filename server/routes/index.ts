@@ -6,10 +6,12 @@ import reviewRoutes from './reviewRoutes'
 import favoriteRoutes from './favoriteRoutes'
 import profileRoutes from './profileRoutes'
 import adminRoutes from './adminRoutes'
+import authRoutes from './authRoutes'
 import { getArchitectureStatus } from '../controllers/adminController'
 
 const apiRouter = Router()
 
+apiRouter.use('/auth', authRoutes)
 apiRouter.use('/properties', propertyRoutes)
 apiRouter.use('/viewings', viewingRoutes)
 apiRouter.use('/messages', messageRoutes)
