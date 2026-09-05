@@ -8,7 +8,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { writeAuditLog } from '../../lib/audit'
 import { AUDIT_ACTIONS } from '../../lib/constants'
-import { formatDate, formatDateTime } from '../../lib/format'
+import { formatDate, formatDateTime, stringToHue } from '../../lib/format'
 import { RoleBadge, StatusBadge } from '../../components/ui/Badge'
 import ConfirmModal from '../../components/ConfirmModal'
 
@@ -32,10 +32,11 @@ function VerificationBadge({ verified, label }) {
 }
 
 function StarRow({ value }) {
+  const num = typeof value === 'number' && !isNaN(value) ? value : Number(value) || 0
   return (
     <span className="flex items-center gap-0.5">
       {[1,2,3,4,5].map(i => (
-        <Star key={i} className={`w-3.5 h-3.5 ${i <= value ? 'text-yellow-400 fill-yellow-400' : 'text-neutral-200 dark:text-neutral-700 fill-neutral-200 dark:fill-neutral-700'}`} />
+        <Star key={i} className={`w-3.5 h-3.5 ${i <= num ? 'text-yellow-400 fill-yellow-400' : 'text-neutral-200 dark:text-neutral-700 fill-neutral-200 dark:fill-neutral-700'}`} />
       ))}
     </span>
   )
@@ -62,35 +63,61 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
 
   const fetchReviews = async () => {
     setLoadingReviews(true)
-    const { data } = await supabase.from('reviews').select('*').eq('reviewee_id', user.id).order('created_at', { ascending: false })
-    setReviews(data ?? [])
-    setLoadingReviews(false)
+    try {
+      if (supabase) {
+        const { data } = await supabase.from('reviews').select('*').eq('reviewee_id', user.id).order('created_at', { ascending: false })
+        setReviews(data ?? [])
+      } else {
+        setReviews([])
+      }
+    } catch (_) {
+      setReviews([])
+    } finally {
+      setLoadingReviews(false)
+    }
   }
 
   const fetchBookings = async () => {
     setLoadingBookings(true)
-    const { data } = await supabase
-      .from('viewing_requests')
-      .select('id, status, created_at, properties(title, price)')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
-      .limit(25)
-    setBookings((data ?? []).map((r) => ({
-      id: r.id,
-      property_title: r.properties?.title ?? '—',
-      amount: r.properties?.price ?? 0,
-      status: r.status,
-      date: r.created_at,
-    })))
-    setLoadingBookings(false)
+    try {
+      if (supabase) {
+        const { data } = await supabase
+          .from('viewing_requests')
+          .select('id, status, created_at, properties(title, price)')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(25)
+        setBookings((data ?? []).map((r) => ({
+          id: r.id,
+          property_title: r.properties?.title ?? '—',
+          amount: r.properties?.price ?? 0,
+          status: r.status,
+          date: r.created_at,
+        })))
+      } else {
+        setBookings([])
+      }
+    } catch (_) {
+      setBookings([])
+    } finally {
+      setLoadingBookings(false)
+    }
   }
 
   const applyRoleChange = async () => {
     setSavingRole(true)
-    const { error } = await supabase.from('profiles').update({ role: newRole }).eq('id', user.id)
+    let error = null
+    try {
+      if (supabase) {
+        const res = await supabase.from('profiles').update({ role: newRole }).eq('id', user.id)
+        error = res.error
+      }
+    } catch (err) {
+      error = err
+    }
     setSavingRole(false)
     setConfirmRole(false)
-    if (error) { toastError(error.message); return }
+    if (error) { toastError(error.message || 'Failed to update role'); return }
     success(`Role updated to ${newRole}`)
     if (adminProfile) {
       writeAuditLog({
@@ -113,8 +140,9 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
     rejected: 'bg-red-100 text-red-600',
   }
 
-  const avgRating = reviews.length
-    ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
+  const validReviews = Array.isArray(reviews) ? reviews.filter(r => r && typeof r.rating === 'number' && !isNaN(r.rating)) : []
+  const avgRating = validReviews.length > 0
+    ? (validReviews.reduce((s, r) => s + (Number(r.rating) || 0), 0) / validReviews.length).toFixed(1)
     : null
 
   const TABS = [
@@ -131,7 +159,7 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
         <div className="flex items-center gap-4 p-5 border-b border-neutral-100 dark:border-neutral-800 shrink-0">
           <div
             className="w-14 h-14 rounded-full flex items-center justify-center text-white text-2xl font-bold shrink-0"
-            style={{ backgroundColor: `hsl(${user.id.charCodeAt(0) * 7 % 360},55%,48%)` }}
+            style={{ backgroundColor: `hsl(${stringToHue(user?.id || user?.email || user?.name)},55%,48%)` }}
           >
             {user.name?.charAt(0).toUpperCase() ?? '?'}
           </div>
@@ -256,7 +284,7 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
                     {bookings.map(b => (
                       <tr key={b.id}>
                         <td className="py-3 pr-4 px-1 font-medium text-neutral-800 dark:text-neutral-200 max-w-[160px] truncate">{b.property_title}</td>
-                        <td className="py-3 pr-4 px-1 text-neutral-600 dark:text-neutral-400">${b.amount.toLocaleString()}</td>
+                        <td className="py-3 pr-4 px-1 text-neutral-600 dark:text-neutral-400">${(Number(b.amount) || 0).toLocaleString()}</td>
                         <td className="py-3 pr-4 px-1">
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-lg capitalize ${statusColors[b.status] ?? 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'}`}>
                             {b.status}

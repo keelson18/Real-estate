@@ -62,3 +62,35 @@ export async function finalizeRegistration(req: Request, res: Response, next: Ne
     next(err)
   }
 }
+
+export async function login(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, password } = req.body
+    const result = await authService.login({ email, password })
+
+    res.json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}
+
+export async function getMe(req: Request, res: Response, next: NextFunction) {
+  try {
+    const user = (req as any).user
+    if (!user?.id) {
+      return res.status(401).json({ success: false, error: 'Not authenticated' })
+    }
+    const profile = await authService.getMe(user.id)
+    res.json({
+      success: true,
+      data: profile,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}

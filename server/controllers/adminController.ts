@@ -3,6 +3,7 @@ import { AuthRequest } from '../middleware/authMiddleware'
 import { profileService } from '../services/profileService'
 import { adminService } from '../services/adminService'
 import { architectureService } from '../services/architectureService'
+import { supabaseMigrationService } from '../services/supabaseMigrationService'
 
 // Profiles
 export async function getProfile(req: AuthRequest, res: Response, next: NextFunction) {
@@ -121,5 +122,24 @@ export async function getArchitectureStatus(req: AuthRequest, res: Response, nex
     res.json({ success: true, data: status })
   } catch (err) {
     next(err)
+  }
+}
+
+// Supabase Status & Migration
+export async function getSupabaseStatus(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const status = await supabaseMigrationService.getStatus()
+    res.json({ success: true, data: status })
+  } catch (err) {
+    next(err)
+  }
+}
+
+export async function migrateSupabaseData(req: AuthRequest, res: Response, next: NextFunction) {
+  try {
+    const result = await supabaseMigrationService.migrateAll()
+    res.json({ success: true, data: result, message: 'Supabase data migration executed' })
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err.message || 'Migration failed' })
   }
 }

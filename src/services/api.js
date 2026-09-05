@@ -9,11 +9,22 @@ import { supabase } from '../lib/supabase'
 
 async function getAuthHeader() {
   try {
-    const { data: { session } } = await supabase.auth.getSession()
-    if (session?.access_token) {
-      return { Authorization: `Bearer ${session.access_token}` }
+    if (supabase?.auth) {
+      const { data: { session } } = await supabase.auth.getSession()
+      if (session?.access_token) {
+        return { Authorization: `Bearer ${session.access_token}` }
+      }
     }
   } catch (_) {}
+
+  // Fallback to local token stored during server authentication
+  try {
+    const localToken = localStorage.getItem('xprop_token')
+    if (localToken) {
+      return { Authorization: `Bearer ${localToken}` }
+    }
+  } catch (_) {}
+
   return {}
 }
 
@@ -235,6 +246,18 @@ export const adminApi = {
     })
     return res.data
   },
+
+  getSupabaseStatus: async () => {
+    const res = await request('/admin/supabase/status')
+    return res.data
+  },
+
+  migrateSupabase: async () => {
+    const res = await request('/admin/supabase/migrate', {
+      method: 'POST',
+    })
+    return res.data
+  },
 }
 
 // 8. Architecture Tier Telemetry Service
@@ -247,6 +270,19 @@ export const architectureApi = {
 
 // 9. Authentication & Email OTP Verification Service
 export const authApi = {
+  login: async ({ email, password }) => {
+    const res = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    })
+    return res.data
+  },
+
+  getMe: async () => {
+    const res = await request('/auth/me')
+    return res.data
+  },
+
   sendOtp: async ({ email, name, purpose = 'registration' }) => {
     const res = await request('/auth/send-otp', {
       method: 'POST',

@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useRef } from 'react'
 import { supabase } from '../lib/supabase'
-import { profilesApi } from '../services/api'
+import { profilesApi, authApi } from '../services/api'
 
 const AuthContext = createContext(null)
 
@@ -8,69 +8,158 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null)
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
-  // Prevent double-fetch: getSession fires before onAuthStateChange on cold load
   const initialised = useRef(false)
 
   const fetchProfile = async (userId) => {
+    if (!userId) return
     try {
       const data = await profilesApi.get(userId)
       if (data) {
         setProfile(data)
-      } else {
-        const { data: directData } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle()
-        setProfile(directData)
+        return
       }
-    } catch (_) {
+    } catch (_) {}
+
+    if (supabase) {
       try {
         const { data: directData } = await supabase
           .from('profiles')
           .select('*')
           .eq('id', userId)
           .maybeSingle()
-        setProfile(directData)
-      } catch (__) {}
+        if (directData) {
+          setProfile(directData)
+          return
+        }
+      } catch (_) {}
     }
   }
 
   const refreshProfile = async () => {
-    if (user) await fetchProfile(user.id)
+    if (user?.id) await fetchProfile(user.id)
   }
 
   useEffect(() => {
-    // Subscribe first so we don't miss events that fire before getSession resolves
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null)
-      if (session?.user) {
-        fetchProfile(session.user.id).finally(() => setLoading(false))
-      } else {
-        setProfile(null)
-        setLoading(false)
-      }
-      initialised.current = true
-    })
+    let isMounted = true
+    let authSubscription = null
 
-    // Hydrate from existing session; skip if onAuthStateChange already fired
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (initialised.current) return
-      setUser(session?.user ?? null)
-      if (session?.user) {
-        fetchProfile(session.user.id).finally(() => setLoading(false))
-      } else {
-        setLoading(false)
-      }
-    })
+    const restoreLocalSession = async () => {
+      try {
+        const savedUserStr = localStorage.getItem('xprop_user')
+        const savedToken = localStorage.getItem('xprop_token')
+        if (savedUserStr && savedToken) {
+          const parsedUser = JSON.parse(savedUserStr)
+          if (isMounted) {
+            setUser(parsedUser)
+            await fetchProfile(parsedUser.id)
+          }
+        }
+      } catch (_) {}
+    }
 
-    return () => subscription.unsubscribe()
+    if (supabase?.auth) {
+      try {
+        const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!isMounted) return
+          if (session?.user) {
+            setUser(session.user)
+            localStorage.setItem('xprop_user', JSON.stringify(session.user))
+            if (session.access_token) {
+              localStorage.setItem('xprop_token', session.access_token)
+            }
+            fetchProfile(session.user.id).finally(() => {
+              if (isMounted) setLoading(false)
+            })
+          } else {
+            // Check if local express token session exists before clearing
+            const localUser = localStorage.getItem('xprop_user')
+            if (!localUser) {
+              setUser(null)
+              setProfile(null)
+            }
+            if (isMounted) setLoading(false)
+          }
+          initialised.current = true
+        })
+        authSubscription = data?.subscription
+      } catch (_) {}
+
+      // Hydrate from existing Supabase session
+      supabase.auth.getSession().then(async ({ data: { session } }) => {
+        if (!isMounted || initialised.current) return
+        if (session?.user) {
+          setUser(session.user)
+          localStorage.setItem('xprop_user', JSON.stringify(session.user))
+          if (session.access_token) {
+            localStorage.setItem('xprop_token', session.access_token)
+          }
+          await fetchProfile(session.user.id)
+        } else {
+          await restoreLocalSession()
+        }
+        if (isMounted) setLoading(false)
+      }).catch(async () => {
+        if (isMounted) {
+          await restoreLocalSession()
+          setLoading(false)
+        }
+      })
+    } else {
+      // Supabase not available, restore local session
+      restoreLocalSession().finally(() => {
+        if (isMounted) setLoading(false)
+      })
+    }
+
+    return () => {
+      isMounted = false
+      if (authSubscription?.unsubscribe) {
+        try {
+          authSubscription.unsubscribe()
+        } catch (_) {}
+      }
+    }
   }, [])
 
   const signIn = async (email, password) => {
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) return { error: error.message }
-    return { error: null }
+    let lastError = null
+
+    // 1. Try Supabase Auth if client exists
+    if (supabase?.auth) {
+      try {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+        if (!error && data?.user) {
+          setUser(data.user)
+          localStorage.setItem('xprop_user', JSON.stringify(data.user))
+          if (data.session?.access_token) {
+            localStorage.setItem('xprop_token', data.session.access_token)
+          }
+          await fetchProfile(data.user.id)
+          return { error: null, user: data.user }
+        }
+        if (error) {
+          lastError = error.message
+        }
+      } catch (err) {
+        lastError = err?.message || 'Supabase authentication failed'
+      }
+    }
+
+    // 2. Resilient Fallback to Express Application Tier Auth
+    try {
+      const result = await authApi.login({ email, password })
+      if (result?.success && result?.user) {
+        setUser(result.user)
+        setProfile(result.profile)
+        localStorage.setItem('xprop_user', JSON.stringify(result.user))
+        localStorage.setItem('xprop_token', result.token)
+        return { error: null, user: result.user }
+      }
+    } catch (apiErr) {
+      lastError = apiErr?.message || lastError || 'Invalid login credentials'
+    }
+
+    return { error: lastError || 'Failed to sign in. Please verify your credentials.' }
   }
 
   const signUp = async (
@@ -82,24 +171,28 @@ export function AuthProvider({ children }) {
     verificationToken
   ) => {
     let authUser = null
-    try {
-      const { data, error } = await supabase.auth.signUp({ email, password })
-      if (error && !error.message?.includes('placeholder') && !error.message?.includes('Failed to fetch')) {
-        return { error: error.message }
-      }
-      authUser = data?.user || null
-    } catch (_) {}
+    if (supabase?.auth) {
+      try {
+        const { data, error } = await supabase.auth.signUp({ email, password })
+        if (data?.user && !error) {
+          authUser = data.user
+        }
+      } catch (_) {}
+    }
 
     const userId = authUser?.id || `usr-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`
 
     try {
-      await authApi.finalizeRegistration({
+      const regResult = await authApi.finalizeRegistration({
         email,
         name,
         phone,
         role,
         verificationToken,
       })
+      if (regResult?.profile) {
+        setProfile(regResult.profile)
+      }
     } catch (_) {
       try {
         await profilesApi.update(userId, {
@@ -111,30 +204,37 @@ export function AuthProvider({ children }) {
           email_verified: true,
         })
       } catch (__) {
-        try {
-          await supabase.from('profiles').upsert({
-            id: userId,
-            name,
-            email,
-            phone,
-            role,
-            is_verified: true,
-            email_verified: true,
-          })
-        } catch (___) {}
+        if (supabase) {
+          try {
+            await supabase.from('profiles').upsert({
+              id: userId,
+              name,
+              email,
+              phone,
+              role,
+              is_verified: true,
+              email_verified: true,
+            })
+          } catch (___) {}
+        }
       }
     }
 
     // Attempt automatic login
-    try {
-      await supabase.auth.signInWithPassword({ email, password })
-    } catch (_) {}
-
-    return { error: null, user: authUser }
+    const loginResult = await signIn(email, password)
+    return { error: loginResult.error, user: loginResult.user || authUser }
   }
 
   const signOut = async () => {
-    await supabase.auth.signOut()
+    if (supabase?.auth) {
+      try {
+        await supabase.auth.signOut()
+      } catch (_) {}
+    }
+    localStorage.removeItem('xprop_user')
+    localStorage.removeItem('xprop_token')
+    setUser(null)
+    setProfile(null)
   }
 
   return (
@@ -151,3 +251,4 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used within AuthProvider')
   return ctx
 }
+

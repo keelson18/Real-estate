@@ -269,26 +269,34 @@ export default function Login() {
                 <div className="flex items-center justify-between text-xs text-neutral-400 mb-2.5">
                   <span className="flex items-center gap-1 font-medium text-neutral-300">
                     <Zap className="w-3.5 h-3.5 text-amber-400" />
-                    Quick Demo Credentials
+                    Demo Accounts
                   </span>
-                  <span className="text-[11px] text-neutral-400">Click to autofill</span>
+                  <span className="text-[11px] text-neutral-400">Click to fill & sign in</span>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => handleQuickDemo('buyer@demo.com', 'password123')}
-                    className="px-2.5 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-left transition flex items-center justify-between group"
+                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
                   >
-                    <span>Buyer Demo</span>
-                    <span className="text-[10px] text-blue-400 opacity-0 group-hover:opacity-100 transition">Fill</span>
+                    <span className="font-semibold text-white">Buyer</span>
+                    <span className="text-[10px] text-blue-400">Demo</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => handleQuickDemo('owner@demo.com', 'password123')}
-                    className="px-2.5 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-left transition flex items-center justify-between group"
+                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
                   >
-                    <span>Owner Demo</span>
-                    <span className="text-[10px] text-blue-400 opacity-0 group-hover:opacity-100 transition">Fill</span>
+                    <span className="font-semibold text-white">Owner</span>
+                    <span className="text-[10px] text-emerald-400">Demo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickDemo('admin@xproperty.com', 'password123')}
+                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
+                  >
+                    <span className="font-semibold text-white">Admin</span>
+                    <span className="text-[10px] text-purple-400">Demo</span>
                   </button>
                 </div>
               </div>

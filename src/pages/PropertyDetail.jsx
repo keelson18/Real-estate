@@ -15,16 +15,20 @@ import { PropertyDetailSkeleton } from '../components/ui/Skeleton'
 import { ErrorState } from '../components/ui/ErrorState'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
 
+import { stringToHue } from '../lib/format'
+
 function StarDisplay({ rating, count }) {
+  const numRating = typeof rating === 'number' && !isNaN(rating) ? rating : Number(rating) || 0
+  const numCount = typeof count === 'number' && !isNaN(count) ? count : Number(count) || 0
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
       <div className="flex">
         {[1, 2, 3, 4, 5].map(n => (
-          <Star key={n} className={`w-4 h-4 ${n <= Math.round(rating) ? 'text-yellow-400 fill-yellow-400' : 'text-neutral-200 dark:text-neutral-700 fill-neutral-200 dark:fill-neutral-700'}`} />
+          <Star key={n} className={`w-4 h-4 ${n <= Math.round(numRating) ? 'text-yellow-400 fill-yellow-400' : 'text-neutral-200 dark:text-neutral-700 fill-neutral-200 dark:fill-neutral-700'}`} />
         ))}
       </div>
-      <span className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">{rating.toFixed(1)}</span>
-      <span className="text-xs text-neutral-400 dark:text-neutral-500">({count} review{count !== 1 ? 's' : ''})</span>
+      <span className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">{numRating.toFixed(1)}</span>
+      <span className="text-xs text-neutral-400 dark:text-neutral-500">({numCount} review{numCount !== 1 ? 's' : ''})</span>
     </div>
   )
 }
@@ -74,8 +78,15 @@ export default function PropertyDetail() {
   const fetchAll = async (propId) => {
     setLoading(true)
     setFetchError(null)
+    const startTime = Date.now()
     try {
-      const prop = await propertiesApi.getById(propId, true)
+      // Ensure all property details, owner profiles, reviews, favorites, and viewings are fetched from the database
+      const [prop] = await Promise.all([
+        propertiesApi.getById(propId, true),
+        // Enforce 3-second delay for smooth skeleton loading
+        new Promise(resolve => setTimeout(resolve, 3000)),
+      ])
+
       if (!prop) {
         setFetchError('Property not found or may have been removed.')
         setLoading(false)
@@ -83,7 +94,7 @@ export default function PropertyDetail() {
       }
       setProperty(prop)
 
-      // Fetch reviews & rating via Logic Tier
+      // Fetch reviews & rating via Logic Tier connected to database
       const [reviewData, favList, viewingList] = await Promise.all([
         reviewsApi.getSellerReviews(prop.owner_id).catch(() => ({ reviews: [], avgRating: 0, totalCount: 0 })),
         user ? favoritesApi.list(user.id).catch(() => []) : Promise.resolve([]),
@@ -98,6 +109,10 @@ export default function PropertyDetail() {
       const myRev = reviewData.reviews?.find(r => r.reviewer_id === user?.id)
       if (myRev) setExistingReview(myRev)
     } catch (err) {
+      const elapsed = Date.now() - startTime
+      if (elapsed < 3000) {
+        await new Promise(resolve => setTimeout(resolve, 3000 - elapsed))
+      }
       setFetchError(err.message || 'Unable to load property details')
     }
     setLoading(false)
@@ -377,9 +392,9 @@ export default function PropertyDetail() {
                         <div className="flex items-center gap-2.5">
                           <div
                             className="w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-bold shrink-0 shadow-2xs"
-                            style={{ backgroundColor: `hsl(${r.reviewer_name.charCodeAt(0) * 7 % 360},55%,48%)` }}
+                            style={{ backgroundColor: `hsl(${stringToHue(r.reviewer_name)},55%,48%)` }}
                           >
-                            {r.reviewer_name.charAt(0).toUpperCase()}
+                            {(r.reviewer_name || 'U').charAt(0).toUpperCase()}
                           </div>
                           <div>
                             <div className="text-sm font-semibold text-neutral-800 dark:text-neutral-200">{r.reviewer_name}</div>
@@ -418,9 +433,9 @@ export default function PropertyDetail() {
                   <div className="flex items-center gap-3 mb-4">
                     <div
                       className="w-12 h-12 rounded-full flex items-center justify-center text-white text-lg font-bold shrink-0 shadow-2xs"
-                      style={{ backgroundColor: `hsl(${(seller?.name ?? 'S').charCodeAt(0) * 7 % 360},55%,48%)` }}
+                      style={{ backgroundColor: `hsl(${stringToHue(seller?.name || seller?.email || 'Seller')},55%,48%)` }}
                     >
-                      {seller?.name?.charAt(0).toUpperCase() ?? 'S'}
+                      {(seller?.name || 'S').charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <div className="font-bold text-neutral-900 dark:text-white text-base">{seller?.name ?? 'Seller'}</div>

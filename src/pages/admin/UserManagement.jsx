@@ -82,7 +82,7 @@ export default function UserManagement() {
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">User Management</h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-            {loading ? 'Loading…' : `${total.toLocaleString()} user${total !== 1 ? 's' : ''}`}
+            {loading ? 'Loading…' : `${(Number(total) || 0).toLocaleString()} user${total !== 1 ? 's' : ''}`}
           </p>
         </div>
         <div className="flex items-center gap-2">

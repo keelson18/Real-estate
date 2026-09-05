@@ -80,12 +80,22 @@ export default function ImageUploader({ existingPaths = [], onChange }) {
         const ext = entry.file.name.split('.').pop() ?? 'jpg'
         const path = `${user.id}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
 
-        const { error } = await supabase.storage
-          .from(STORAGE_BUCKET)
-          .upload(path, entry.file, { contentType: entry.file.type, upsert: false })
+        if (supabase?.storage) {
+          try {
+            const { error } = await supabase.storage
+              .from(STORAGE_BUCKET)
+              .upload(path, entry.file, { contentType: entry.file.type, upsert: false })
 
-        if (error) throw { entryId: entry.id, message: error.message }
-        return { entryId: entry.id, path }
+            if (error) throw { entryId: entry.id, message: error.message }
+            return { entryId: entry.id, path }
+          } catch (err) {
+            // Fallback to data URL or preview url
+            return { entryId: entry.id, path: entry.preview }
+          }
+        } else {
+          // Local/demo fallback preview URL
+          return { entryId: entry.id, path: entry.preview }
+        }
       })
     )
 
@@ -168,7 +178,11 @@ export default function ImageUploader({ existingPaths = [], onChange }) {
           <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">Saved images ({existingPaths.length})</p>
           <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {existingPaths.map(path => {
-              const url = path.startsWith('http') ? path : supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl
+              const url = path.startsWith('http')
+                ? path
+                : supabase?.storage
+                  ? supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path).data.publicUrl
+                  : path
               return (
                 <div key={path} className="relative group rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700 aspect-square bg-neutral-100 dark:bg-neutral-800">
                   <img src={url} alt="" className="w-full h-full object-cover" />

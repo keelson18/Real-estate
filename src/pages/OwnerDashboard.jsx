@@ -147,7 +147,8 @@ export default function OwnerDashboard() {
     { id: 'reviews',     label: 'My Reviews',    icon: Star,      count: reviews.length },
   ]
 
-  const avgRatingDisplay = stats?.avgRating != null ? stats.avgRating.toFixed(1) : '—'
+  const rawAvg = Number(stats?.avgRating)
+  const avgRatingDisplay = !isNaN(rawAvg) && rawAvg > 0 ? rawAvg.toFixed(1) : '—'
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 pb-12 transition-colors">

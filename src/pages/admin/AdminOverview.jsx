@@ -36,9 +36,19 @@ export default function AdminOverview() {
     setLoading(false)
   }
 
-  const deliveryRate = stats && stats.totalNotifications > 0
-    ? Math.round(((stats.totalNotifications - stats.failedNotifications) / stats.totalNotifications) * 100)
+  const totalNotifs = Number(stats?.totalNotifications) || 0
+  const failedNotifs = Number(stats?.failedNotifications) || 0
+  const totalProps = Number(stats?.totalProperties) || 0
+  const verifiedProps = Number(stats?.verifiedProperties) || 0
+  const totalUsersCount = Number(stats?.totalUsers) || 0
+  const activeUsersCount = Number(stats?.activeUsers) || 0
+
+  const deliveryRate = totalNotifs > 0
+    ? Math.round(((totalNotifs - failedNotifs) / totalNotifs) * 100)
     : null
+
+  const suspendedCount = stats ? Math.max(0, totalUsersCount - activeUsersCount) : '…'
+  const verifiedPercent = totalProps > 0 ? Math.round((verifiedProps / totalProps) * 100) : 0
 
   return (
     <div className="p-4 sm:p-6 space-y-6 sm:space-y-8 max-w-7xl 2xl:max-w-[1600px] mx-auto w-full">
@@ -59,7 +69,7 @@ export default function AdminOverview() {
           icon={Building2} iconBg="bg-emerald-50 dark:bg-emerald-950/60" iconColor="text-emerald-600 dark:text-emerald-400"
           loading={loading} />
         <StatCard label="Verified Listings" value={stats?.verifiedProperties ?? '…'}
-          sub={stats ? `${stats.totalProperties > 0 ? Math.round(stats.verifiedProperties / stats.totalProperties * 100) : 0}% of all` : ''}
+          sub={stats ? `${verifiedPercent}% of all` : ''}
           icon={BadgeCheck} iconBg="bg-teal-50 dark:bg-teal-950/60" iconColor="text-teal-600 dark:text-teal-400"
           loading={loading} />
         <StatCard label="Notifications Sent" value={stats?.totalNotifications ?? '…'}
@@ -75,10 +85,10 @@ export default function AdminOverview() {
           sub="across all threads"
           icon={Activity} iconBg="bg-sky-50 dark:bg-sky-950/60" iconColor="text-sky-600 dark:text-sky-400"
           loading={loading} />
-        <StatCard label="Suspended Accounts" value={stats ? stats.totalUsers - stats.activeUsers : '…'}
+        <StatCard label="Suspended Accounts" value={suspendedCount}
           sub="accounts restricted"
           icon={Shield} iconBg="bg-red-50 dark:bg-red-950/60" iconColor="text-red-600 dark:text-red-400"
-          trend={(stats && stats.totalUsers - stats.activeUsers > 0) ? 'down' : 'neutral'}
+          trend={(typeof suspendedCount === 'number' && suspendedCount > 0) ? 'down' : 'neutral'}
           loading={loading} />
         <StatCard label="Delivery Rate"      value={deliveryRate != null ? `${deliveryRate}%` : '—'}
           sub="SMS & WhatsApp"
@@ -193,6 +203,13 @@ export default function AdminOverview() {
             <CheckCircle2 className="w-3.5 h-3.5" />
             Active 3-Tier Mode
           </span>
+          <Link
+            to="/admin/settings"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition"
+          >
+            <Database className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+            <span>Supabase Migration Center</span>
+          </Link>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

@@ -97,7 +97,7 @@ export default function PropertyManagement() {
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Property Management</h1>
           <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">
-            {loading ? 'Loading…' : `${total.toLocaleString()} propert${total !== 1 ? 'ies' : 'y'}`}
+            {loading ? 'Loading…' : `${(Number(total) || 0).toLocaleString()} propert${total !== 1 ? 'ies' : 'y'}`}
           </p>
         </div>
         <div className="flex items-center gap-2">

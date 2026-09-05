@@ -7,6 +7,7 @@ import { writeAuditLog } from '../../lib/audit'
 import { AUDIT_ACTIONS } from '../../lib/constants'
 import { formatDateTime } from '../../lib/format'
 import { SkeletonCard } from '../../components/ui/Skeleton'
+import SupabaseMigrationCard from '../../components/admin/SupabaseMigrationCard'
 
 export default function PlatformSettings() {
   const { profile: adminProfile } = useAuth()
@@ -77,10 +78,18 @@ export default function PlatformSettings() {
   }
 
   return (
-    <div className="p-4 sm:p-6 space-y-5 max-w-5xl 2xl:max-w-[1600px] mx-auto w-full">
+    <div className="p-4 sm:p-6 space-y-6 max-w-5xl 2xl:max-w-[1600px] mx-auto w-full">
       <div>
-        <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Platform Settings</h1>
-        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Configure global platform behaviour</p>
+        <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Platform & Database Settings</h1>
+        <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-0.5">Manage live Supabase database sync, cloud migration, and global platform flags</p>
+      </div>
+
+      {/* Supabase Database Connection & Migration Tool */}
+      <SupabaseMigrationCard />
+
+      <div className="pt-2">
+        <h2 className="text-lg font-bold text-neutral-900 dark:text-white mb-1">General Settings</h2>
+        <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-4">Runtime platform behavior flags</p>
       </div>
 
       {loading ? (

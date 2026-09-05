@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { Search, MapPin, TrendingUp, Shield, MessageCircle, Star } from 'lucide-react'
 import { propertiesApi, favoritesApi, adminApi } from '../services/api'
 import PropertyCard from '../components/PropertyCard'
+import PropertyGrid from '../components/PropertyGrid'
 import { PropertyGridSkeleton } from '../components/ui/Skeleton'
 import { PropertyGridError } from '../components/ui/ErrorState'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
@@ -202,57 +203,23 @@ export default function Home() {
       {/* Featured Listings */}
       <section className="py-16 bg-neutral-50 dark:bg-neutral-950 transition-colors">
         <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-          <div className="flex items-center justify-between mb-10">
+          <div className="flex items-center justify-between mb-8">
             <div>
               <h2 className="text-3xl font-bold text-neutral-900 dark:text-white">Latest Listings</h2>
-              <p className="text-neutral-500 dark:text-neutral-400 mt-1">Fresh properties added recently</p>
+              <p className="text-neutral-500 dark:text-neutral-400 mt-1">Fresh properties added recently directly from verified sellers</p>
             </div>
-            <button onClick={() => navigate('/explore')} className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm font-semibold transition">
-              View All →
+            <button onClick={() => navigate('/explore')} className="text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 text-sm font-semibold transition flex items-center gap-1">
+              <span>View All</span>
+              <span>→</span>
             </button>
           </div>
-          <ErrorBoundary
-            fallback={({ error, resetErrorBoundary }) => (
-              <PropertyGridError
-                title="Unable to display latest listings"
-                error={error?.message || 'A visual error occurred in the featured properties section.'}
-                onRetry={resetErrorBoundary}
-              />
-            )}
-          >
-            {loading ? (
-              <PropertyGridSkeleton count={6} />
-            ) : fetchError ? (
-              <PropertyGridError
-                title="Failed to load latest listings"
-                error={fetchError}
-                onRetry={fetchFeatured}
-              />
-            ) : featured.length === 0 ? (
-              <div className="text-center py-20 text-neutral-400 dark:text-neutral-500">
-                <div className="text-5xl mb-4">🏠</div>
-                <p className="text-lg font-medium text-neutral-600 dark:text-neutral-300 mb-2">No listings yet</p>
-                <p className="text-sm mb-6 text-neutral-400 dark:text-neutral-500">Be the first to add a property listing</p>
-                <button
-                  onClick={() => navigate('/register')}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-xl transition text-sm shadow-sm"
-                >
-                  List Your Property
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6">
-                {featured.map(p => (
-                  <PropertyCard
-                    key={p.id}
-                    property={p}
-                    isFavorited={favorites.has(p.id)}
-                    onToggleFavorite={toggleFavorite}
-                  />
-                ))}
-              </div>
-            )}
-          </ErrorBoundary>
+          
+          <PropertyGrid 
+            limit={8}
+            showControls={false}
+            showDbBadge={true}
+            filters={{ status: 'available' }}
+          />
         </div>
       </section>
 

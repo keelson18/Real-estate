@@ -16,12 +16,16 @@ export default function StatCard({
     )
   }
 
+  const renderValue = typeof value === 'number'
+    ? (isNaN(value) ? '0' : value.toLocaleString())
+    : (value ?? '0')
+
   return (
     <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-100 dark:border-neutral-800 p-5 hover:shadow-md transition-shadow">
       <div className={`w-10 h-10 ${iconBg} rounded-xl flex items-center justify-center mb-3 shadow-2xs`}>
         <Icon className={`w-5 h-5 ${iconColor}`} />
       </div>
-      <div className="text-2xl font-bold text-neutral-900 dark:text-white tabular-nums">{value}</div>
+      <div className="text-2xl font-bold text-neutral-900 dark:text-white tabular-nums">{renderValue}</div>
       <div className="text-xs font-medium text-neutral-600 dark:text-neutral-400 mt-0.5">{label}</div>
       {(sub || trendValue) && (
         <div className="flex items-center gap-1.5 mt-1">
@@ -37,3 +41,4 @@ export default function StatCard({
     </div>
   )
 }
+
