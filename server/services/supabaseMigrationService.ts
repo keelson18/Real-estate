@@ -10,7 +10,7 @@ import {
 
 export class SupabaseMigrationService {
   async getStatus() {
-    const client = getSupabaseClient()
+    const client = getSupabaseClient(false)
     const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
     const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 
@@ -104,7 +104,7 @@ export class SupabaseMigrationService {
   }
 
   async migrateAll() {
-    const client = getSupabaseClient()
+    const client = getSupabaseClient(false)
     if (!client) {
       throw new Error('Supabase client is not available. Please check environment configuration.')
     }

@@ -66,6 +66,19 @@ export async function finalizeRegistration(req: Request, res: Response, next: Ne
 export async function login(req: Request, res: Response, next: NextFunction) {
   try {
     const { email, password } = req.body
+    if (!email || typeof email !== 'string' || !email.trim()) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email address is required',
+      })
+    }
+    if (!password || typeof password !== 'string' || password.trim() === '') {
+      return res.status(400).json({
+        success: false,
+        error: 'Password is required and cannot be empty',
+      })
+    }
+
     const result = await authService.login({ email, password })
 
     res.json({
@@ -74,6 +87,12 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
+    if (err.message && (err.message.includes('Invalid email or password') || err.message.includes('required') || err.message.includes('deactivated'))) {
+      return res.status(400).json({
+        success: false,
+        error: err.message,
+      })
+    }
     next(err)
   }
 }
@@ -81,6 +100,12 @@ export async function login(req: Request, res: Response, next: NextFunction) {
 export async function resetPassword(req: Request, res: Response, next: NextFunction) {
   try {
     const { email, newPassword, token } = req.body
+    if (!email || !newPassword || !token) {
+      return res.status(400).json({
+        success: false,
+        error: 'Email, new password, and verification token are required',
+      })
+    }
     const result = await authService.resetPassword({ email, newPassword, token })
     res.json({
       success: true,
@@ -88,13 +113,33 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
+    if (err.message) {
+      return res.status(400).json({
+        success: false,
+        error: err.message,
+      })
+    }
     next(err)
   }
 }
 
 export async function changeEmail(req: Request, res: Response, next: NextFunction) {
   try {
-    const { userId, newEmail, token } = req.body
+    const authUser = (req as any).user
+    if (!authUser || !authUser.id) {
+      return res.status(401).json({
+        success: false,
+        error: 'Authentication required. Please sign in to change your email.',
+      })
+    }
+    const userId = authUser.id
+    const { newEmail, token } = req.body
+    if (!newEmail || !token) {
+      return res.status(400).json({
+        success: false,
+        error: 'New email address and verification token are required.',
+      })
+    }
     const result = await authService.changeEmail({ userId, newEmail, token })
     res.json({
       success: true,
@@ -102,6 +147,12 @@ export async function changeEmail(req: Request, res: Response, next: NextFunctio
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
+    if (err.message) {
+      return res.status(400).json({
+        success: false,
+        error: err.message,
+      })
+    }
     next(err)
   }
 }

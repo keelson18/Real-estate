@@ -315,10 +315,10 @@ export const authApi = {
     return res.data
   },
 
-  changeEmail: async ({ userId, newEmail, token }) => {
+  changeEmail: async ({ newEmail, token }) => {
     const res = await request('/auth/change-email', {
       method: 'POST',
-      body: JSON.stringify({ userId, newEmail, token }),
+      body: JSON.stringify({ newEmail, token }),
     })
     return res.data
   },

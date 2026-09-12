@@ -63,7 +63,9 @@ export class AuthService {
       deliveryMessage = `A 6-digit verification code has been dispatched to your new email (${normalizedEmail}).`
     }
 
-    if (emailResult.provider === 'simulated') {
+    if (emailResult.provider === 'ethereal') {
+      deliveryMessage = `A verification email has been dispatched! You can view the live email in the test inbox below or use the verification code.`
+    } else if (emailResult.provider === 'simulated') {
       deliveryMessage = `A 6-digit verification code has been generated. To receive real emails in your inbox, configure RESEND_API_KEY or SMTP in Settings.`
     }
 
@@ -71,7 +73,8 @@ export class AuthService {
       success: true,
       message: deliveryMessage,
       deliveryProvider: emailResult.provider,
-      deliveredToInbox: emailResult.provider === 'resend' || emailResult.provider === 'smtp',
+      deliveredToInbox: emailResult.provider === 'resend' || emailResult.provider === 'smtp' || emailResult.provider === 'ethereal',
+      previewUrl: emailResult.previewUrl,
       expiresInSeconds: 600,
       expiresAt: expires_at,
       previewCode: code, // Convenient demo & fallback code
@@ -146,12 +149,22 @@ export class AuthService {
    * Universal Login Handler for both Production and Sandbox/Demo Environments.
    */
   async login(params: { email: string; password?: string }) {
-    const { email } = params
-    if (!email) {
+    const { email, password } = params
+    if (!email || !email.trim()) {
       throw new Error('Email address is required')
+    }
+    if (!password || typeof password !== 'string' || password.trim() === '') {
+      throw new Error('Password is required')
     }
 
     const normalizedEmail = email.trim().toLowerCase()
+
+    // Require non-empty password verification before provisioning or looking up profile
+    const isPasswordValid = await dataStore.verifyPassword(normalizedEmail, password)
+    if (!isPasswordValid) {
+      throw new Error('Invalid email or password. Please try again or click "Forgot Password?".')
+    }
+
     let profiles = await dataStore.listProfiles()
     let profile = profiles.find(p => p.email.toLowerCase() === normalizedEmail)
 
@@ -216,14 +229,6 @@ export class AuthService {
           is_verified: true,
           email_verified: true,
         })
-      }
-    }
-
-    // Check password if provided
-    if (params.password) {
-      const isPasswordValid = await dataStore.verifyPassword(normalizedEmail, params.password)
-      if (!isPasswordValid) {
-        throw new Error('Incorrect password. Please try again or click "Forgot Password?".')
       }
     }
 
@@ -369,6 +374,10 @@ export class AuthService {
 
     if (otpRecord.verification_token !== token) {
       throw new Error('Invalid or expired verification session token. Please request a new code.')
+    }
+
+    if (otpRecord.purpose !== 'email_verification') {
+      throw new Error('Verification code is not designated for email verification.')
     }
 
     // Perform the email update in store

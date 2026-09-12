@@ -10,14 +10,16 @@ export interface SendEmailParams {
 
 export interface SendEmailResult {
   success: boolean
-  provider: 'resend' | 'smtp' | 'simulated'
+  provider: 'resend' | 'smtp' | 'ethereal' | 'simulated'
   messageId?: string
+  previewUrl?: string
   error?: string
   simulated?: boolean
 }
 
 class EmailService {
   private smtpTransporter: Transporter | null = null
+  private etherealTransporter: Transporter | null = null
   private initializedSmtp = false
 
   private getSmtpTransporter(): Transporter | null {
@@ -46,9 +48,29 @@ class EmailService {
     return this.smtpTransporter
   }
 
+  private async getEtherealTransporter(): Promise<Transporter | null> {
+    if (this.etherealTransporter) return this.etherealTransporter
+    try {
+      const testAccount = await nodemailer.createTestAccount()
+      this.etherealTransporter = nodemailer.createTransport({
+        host: 'smtp.ethereal.email',
+        port: 587,
+        secure: false,
+        auth: {
+          user: testAccount.user,
+          pass: testAccount.pass,
+        },
+      })
+      console.log(`[Tier 2: Email Service] Live test email inbox initialized for: ${testAccount.user}`)
+    } catch (err) {
+      console.warn('[Tier 2: Email Service] Could not initialize Ethereal transport:', err)
+    }
+    return this.etherealTransporter
+  }
+
   /**
-   * Dispatches an email using Resend API (if RESEND_API_KEY provided)
-   * or SMTP (if SMTP credentials provided).
+   * Dispatches an email using Resend API (if RESEND_API_KEY provided),
+   * SMTP (if SMTP credentials provided), or Ethereal (live test inbox).
    */
   async sendEmail(params: SendEmailParams): Promise<SendEmailResult> {
     const { to, subject, html, text } = params
@@ -84,7 +106,7 @@ class EmailService {
           }
         } else {
           console.warn('[Tier 2: Email Service] Resend API error response:', data)
-          // Don't halt yet; fall back to SMTP if available
+          // Fall back to SMTP or Ethereal
         }
       } catch (resendErr) {
         console.error('[Tier 2: Email Service] Resend dispatch exception:', resendErr)
@@ -115,8 +137,33 @@ class EmailService {
       }
     }
 
-    // 3. Fallback: Log simulation in preview environment
-    console.log(`[Tier 2: Email Service] No active email credentials configured (RESEND_API_KEY or SMTP). Simulating email dispatch to ${to}.`)
+    // 3. Fallback: Live Ethereal test inbox dispatch with real viewable web preview URL
+    try {
+      const etherealTransporter = await this.getEtherealTransporter()
+      if (etherealTransporter) {
+        console.log(`[Tier 2: Email Service] Dispatching real email to Ethereal live test inbox for: ${to}`)
+        const info = await etherealTransporter.sendMail({
+          from: 'XProperty Security <verify@xproperty.com>',
+          to,
+          subject,
+          html,
+          text: text || html.replace(/<[^>]*>?/gm, ''),
+        })
+        const previewUrl = nodemailer.getTestMessageUrl(info) || undefined
+        console.log(`[Tier 2: Email Service] Email received in test inbox! View at: ${previewUrl}`)
+        return {
+          success: true,
+          provider: 'ethereal',
+          messageId: info.messageId,
+          previewUrl: typeof previewUrl === 'string' ? previewUrl : undefined,
+        }
+      }
+    } catch (etherealErr) {
+      console.warn('[Tier 2: Email Service] Ethereal dispatch exception:', etherealErr)
+    }
+
+    // 4. Fallback: Log simulation in preview environment
+    console.log(`[Tier 2: Email Service] Simulating email dispatch to ${to}.`)
     return {
       success: true,
       provider: 'simulated',

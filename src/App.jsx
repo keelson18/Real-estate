@@ -9,6 +9,7 @@ import Home from './pages/Home'
 import Explore from './pages/Explore'
 import Login from './pages/Login'
 import Register from './pages/Register'
+import ForgotPassword from './pages/ForgotPassword'
 import PropertyDetail from './pages/PropertyDetail'
 import Favorites from './pages/Favorites'
 import Messages from './pages/Messages'
@@ -57,7 +58,7 @@ function AdminGuard() {
 
 function AppRoutes() {
   const location = useLocation()
-  const hideNav = ['/login', '/register'].includes(location.pathname)
+  const hideNav = ['/login', '/register', '/forgot-password'].includes(location.pathname)
     || location.pathname.startsWith('/admin')
 
   return (
@@ -71,6 +72,7 @@ function AppRoutes() {
         <Route path="/property/:id" element={<PropertyDetail />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/favorites"  element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
         <Route path="/messages"   element={<ProtectedRoute><Messages /></ProtectedRoute>} />
         <Route path="/dashboard"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />

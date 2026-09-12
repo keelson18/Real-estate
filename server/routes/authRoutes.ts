@@ -18,6 +18,6 @@ router.post('/send-otp', sendOtp)
 router.post('/verify-otp', verifyOtp)
 router.post('/finalize-registration', finalizeRegistration)
 router.post('/reset-password', resetPassword)
-router.post('/change-email', changeEmail)
+router.post('/change-email', requireAuth, changeEmail)
 
 export default router

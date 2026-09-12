@@ -749,9 +749,27 @@ export default function Register() {
 
                     {/* Delivery Status Banner */}
                     {deliveryInfo?.deliveredToInbox ? (
-                      <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                        <span>Dispatched to your inbox via {deliveryInfo.deliveryProvider === 'resend' ? 'Resend' : 'SMTP'}. Please check your inbox and spam folder.</span>
+                      <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <span>
+                            {deliveryInfo.deliveryProvider === 'resend' 
+                              ? 'Dispatched to your inbox via Resend API.' 
+                              : deliveryInfo.deliveryProvider === 'smtp' 
+                              ? 'Dispatched to your inbox via SMTP.' 
+                              : 'Real verification email dispatched to live test mailbox.'}
+                          </span>
+                        </div>
+                        {deliveryInfo.previewUrl && (
+                          <a
+                            href={deliveryInfo.previewUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/30 font-medium transition text-[11px] underline"
+                          >
+                            Open Received Email ↗
+                          </a>
+                        )}
                       </div>
                     ) : (
                       <div className="mt-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-neutral-300 text-xs flex items-center gap-2.5">

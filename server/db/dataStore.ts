@@ -119,7 +119,7 @@ class DataStore {
     q?: string
     ownerId?: string
     sortBy?: string
-  }): Promise<Property[]> {
+  } = {}): Promise<Property[]> {
     const client = getSupabaseClient()
     if (client) {
       try {
@@ -699,6 +699,9 @@ class DataStore {
   }
 
   async verifyPassword(userIdOrEmail: string, password: string): Promise<boolean> {
+    if (!password || typeof password !== 'string' || password.trim() === '') {
+      return false
+    }
     const key = userIdOrEmail.trim().toLowerCase()
     const stored = this.passwords.get(key)
     if (!stored) {

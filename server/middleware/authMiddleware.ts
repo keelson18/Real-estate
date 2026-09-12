@@ -17,25 +17,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
     const token = authHeader.split(' ')[1]
     if (!token) return next()
 
-    // 1. Try Supabase Auth verification if configured
-    const client = getSupabaseClient()
-    if (client) {
-      try {
-        const { data: { user }, error } = await client.auth.getUser(token)
-        if (!error && user) {
-          const profile = await dataStore.getProfile(user.id)
-          req.user = {
-            id: user.id,
-            email: user.email || '',
-            name: profile?.name || user.user_metadata?.name || 'User',
-            role: (profile?.role || user.user_metadata?.role || 'buyer') as any,
-          }
-          return next()
-        }
-      } catch (_) {}
-    }
-
-    // 2. Fallback / Dev token decoding if passed as base64 or user-id string
+    // 1. Check local token formats first (instant in-memory decoding)
     if (token.startsWith('usr-') || token.startsWith('demo-')) {
       const profile = await dataStore.getProfile(token)
       if (profile) {
@@ -49,7 +31,7 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
       }
     }
 
-    // Attempt base64 JSON payload decode for development
+    // Attempt base64 JSON payload decode for local tokens
     try {
       const decoded = JSON.parse(Buffer.from(token, 'base64').toString('utf-8'))
       if (decoded && decoded.id) {
@@ -59,8 +41,29 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
           name: decoded.name || 'User',
           role: decoded.role || 'buyer',
         }
+        return next()
       }
     } catch (_) {}
+
+    // 2. Try Supabase Auth verification ONLY if token is a 3-part JWT
+    if (token.split('.').length === 3) {
+      const client = getSupabaseClient()
+      if (client) {
+        try {
+          const { data: { user }, error } = await client.auth.getUser(token)
+          if (!error && user) {
+            const profile = await dataStore.getProfile(user.id)
+            req.user = {
+              id: user.id,
+              email: user.email || '',
+              name: profile?.name || user.user_metadata?.name || 'User',
+              role: (profile?.role || user.user_metadata?.role || 'buyer') as any,
+            }
+            return next()
+          }
+        } catch (_) {}
+      }
+    }
 
     next()
   } catch (err) {
