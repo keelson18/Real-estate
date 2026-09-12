@@ -237,9 +237,20 @@ export function AuthProvider({ children }) {
     setProfile(null)
   }
 
+  const updateCurrentUserEmail = (newEmail) => {
+    if (user) {
+      const updatedUser = { ...user, email: newEmail }
+      setUser(updatedUser)
+      localStorage.setItem('xprop_user', JSON.stringify(updatedUser))
+    }
+    if (profile) {
+      setProfile(prev => prev ? { ...prev, email: newEmail, email_verified: true } : null)
+    }
+  }
+
   return (
     <AuthContext.Provider
-      value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile }}
+      value={{ user, profile, loading, signIn, signUp, signOut, refreshProfile, updateCurrentUserEmail }}
     >
       {children}
     </AuthContext.Provider>

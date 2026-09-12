@@ -78,14 +78,9 @@ export default function PropertyDetail() {
   const fetchAll = async (propId) => {
     setLoading(true)
     setFetchError(null)
-    const startTime = Date.now()
     try {
-      // Ensure all property details, owner profiles, reviews, favorites, and viewings are fetched from the database
-      const [prop] = await Promise.all([
-        propertiesApi.getById(propId, true),
-        // Enforce 3-second delay for smooth skeleton loading
-        new Promise(resolve => setTimeout(resolve, 3000)),
-      ])
+      // Fetch property details immediately without artificial delays
+      const prop = await propertiesApi.getById(propId, true)
 
       if (!prop) {
         setFetchError('Property not found or may have been removed.')
@@ -93,8 +88,10 @@ export default function PropertyDetail() {
         return
       }
       setProperty(prop)
+      // Transition immediately from skeleton to actual property details
+      setLoading(false)
 
-      // Fetch reviews & rating via Logic Tier connected to database
+      // Fetch supplementary details (reviews, favorites, viewing requests) in background
       const [reviewData, favList, viewingList] = await Promise.all([
         reviewsApi.getSellerReviews(prop.owner_id).catch(() => ({ reviews: [], avgRating: 0, totalCount: 0 })),
         user ? favoritesApi.list(user.id).catch(() => []) : Promise.resolve([]),
@@ -109,13 +106,9 @@ export default function PropertyDetail() {
       const myRev = reviewData.reviews?.find(r => r.reviewer_id === user?.id)
       if (myRev) setExistingReview(myRev)
     } catch (err) {
-      const elapsed = Date.now() - startTime
-      if (elapsed < 3000) {
-        await new Promise(resolve => setTimeout(resolve, 3000 - elapsed))
-      }
       setFetchError(err.message || 'Unable to load property details')
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   const handleShare = async () => {

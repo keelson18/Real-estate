@@ -38,13 +38,18 @@ class DataStore {
   private auditLogs: AuditLog[] = []
   private platformSettings: Map<string, PlatformSetting> = new Map()
   private otpRecords: Map<string, EmailOtpRecord> = new Map()
+  private passwords: Map<string, string> = new Map()
 
   constructor() {
     this.seedDefaults()
   }
 
   private seedDefaults() {
-    initialProfiles.forEach((p) => this.profiles.set(p.id, { ...p }))
+    initialProfiles.forEach((p) => {
+      this.profiles.set(p.id, { ...p })
+      this.passwords.set(p.email.toLowerCase(), 'password123')
+      this.passwords.set(p.id, 'password123')
+    })
     initialProperties.forEach((p) => {
       const owner = this.profiles.get(p.owner_id)
       this.properties.set(p.id, {
@@ -680,6 +685,75 @@ class DataStore {
   async getLatestOtp(email: string): Promise<EmailOtpRecord | null> {
     const normalizedEmail = email.trim().toLowerCase()
     return this.otpRecords.get(normalizedEmail) || null
+  }
+
+  async consumeOtp(email: string): Promise<void> {
+    const normalizedEmail = email.trim().toLowerCase()
+    this.otpRecords.delete(normalizedEmail)
+  }
+
+  // --- PASSWORD & CREDENTIAL MANAGEMENT ---
+  async setPassword(userIdOrEmail: string, password: string): Promise<void> {
+    const key = userIdOrEmail.trim().toLowerCase()
+    this.passwords.set(key, password)
+  }
+
+  async verifyPassword(userIdOrEmail: string, password: string): Promise<boolean> {
+    const key = userIdOrEmail.trim().toLowerCase()
+    const stored = this.passwords.get(key)
+    if (!stored) {
+      // Default fallback for demo / seeded users
+      return password === 'password123'
+    }
+    return stored === password
+  }
+
+  // --- EMAIL UPDATE ---
+  async updateEmail(userId: string, newEmail: string): Promise<UserProfile | null> {
+    const profile = await this.getProfile(userId)
+    if (!profile) return null
+
+    const oldEmail = profile.email.toLowerCase()
+    const normalizedNew = newEmail.trim().toLowerCase()
+
+    // Transfer password if exists
+    const pwd = this.passwords.get(oldEmail) || this.passwords.get(userId)
+    if (pwd) {
+      this.passwords.set(normalizedNew, pwd)
+      this.passwords.set(userId, pwd)
+    }
+
+    const updatedProfile: UserProfile = {
+      ...profile,
+      email: normalizedNew,
+      email_verified: true,
+      is_verified: true,
+    }
+
+    this.profiles.set(userId, updatedProfile)
+
+    // Sync with Supabase PostgreSQL if available
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        await client
+          .from('profiles')
+          .update({ email: normalizedNew, email_verified: true, is_verified: true })
+          .eq('id', userId)
+      } catch (_) {}
+    }
+
+    await this.logAudit({
+      actor_id: userId,
+      actor_email: normalizedNew,
+      action: 'USER_EMAIL_UPDATED',
+      target_type: 'user',
+      target_id: userId,
+      target_label: `Email updated from ${oldEmail} to ${normalizedNew}`,
+      metadata: { oldEmail, newEmail: normalizedNew },
+    })
+
+    return updatedProfile
   }
 }
 

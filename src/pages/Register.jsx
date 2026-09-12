@@ -18,7 +18,8 @@ import {
   XCircle,
   RefreshCw,
   Edit3,
-  Zap
+  Zap,
+  AlertCircle
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import { authApi } from '../services/api'
@@ -44,6 +45,7 @@ export default function Register() {
   // OTP state
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
   const [otpPreview, setOtpPreview] = useState('')
+  const [deliveryInfo, setDeliveryInfo] = useState(null)
   const [countdown, setCountdown] = useState(60)
   const [verificationToken, setVerificationToken] = useState('')
   const otpInputsRef = useRef([])
@@ -128,6 +130,7 @@ export default function Register() {
       if (res?.previewCode) {
         setOtpPreview(res.previewCode)
       }
+      setDeliveryInfo(res)
 
       setCountdown(60)
       setOtpDigits(['', '', '', '', '', ''])
@@ -201,6 +204,7 @@ export default function Register() {
       if (res?.previewCode) {
         setOtpPreview(res.previewCode)
       }
+      setDeliveryInfo(res)
       setCountdown(60)
       setOtpDigits(['', '', '', '', '', ''])
       otpInputsRef.current[0]?.focus()
@@ -742,6 +746,19 @@ export default function Register() {
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
                     </div>
+
+                    {/* Delivery Status Banner */}
+                    {deliveryInfo?.deliveredToInbox ? (
+                      <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Dispatched to your inbox via {deliveryInfo.deliveryProvider === 'resend' ? 'Resend' : 'SMTP'}. Please check your inbox and spam folder.</span>
+                      </div>
+                    ) : (
+                      <div className="mt-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-neutral-300 text-xs flex items-center gap-2.5">
+                        <AlertCircle className="w-4 h-4 text-blue-400 shrink-0" />
+                        <span>Use the 6-digit verification code below to verify your email and activate your account instantly.</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Error Banner */}

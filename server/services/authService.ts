@@ -1,11 +1,16 @@
 import { dataStore } from '../db/dataStore'
 import { getSupabaseClient } from '../db/supabaseClient'
+import { emailService } from './emailService'
 
 export class AuthService {
   /**
    * Generates and dispatches a 6-digit email OTP for verification.
    */
-  async sendOtp(email: string, name?: string, purpose: 'registration' | 'email_verification' = 'registration') {
+  async sendOtp(
+    email: string,
+    name?: string,
+    purpose: 'registration' | 'email_verification' | 'password_reset' = 'registration'
+  ) {
     if (!email || !email.includes('@')) {
       throw new Error('Please provide a valid email address')
     }
@@ -15,6 +20,7 @@ export class AuthService {
     // Check if user is already registered and active
     const profiles = await dataStore.listProfiles()
     const existing = profiles.find(p => p.email.toLowerCase() === normalizedEmail && p.is_active)
+    
     if (existing && purpose === 'registration') {
       // In registration, inform if email already has an active account
       return {
@@ -24,16 +30,51 @@ export class AuthService {
       }
     }
 
-    const { code, expires_at, record } = await dataStore.createEmailOtp(normalizedEmail, purpose)
+    if (purpose === 'password_reset') {
+      const isDemo = ['buyer@demo.com', 'owner@demo.com', 'admin@xproperty.com', 'admin@demo.com'].includes(normalizedEmail)
+      if (!existing && !isDemo) {
+        return {
+          success: false,
+          error: 'No registered account found with this email address. Please check your spelling or create an account.',
+        }
+      }
+    }
 
-    console.log(`[Tier 2: Auth Logic] Generated OTP for ${normalizedEmail}: [${code}] (Valid for 10 min)`)
+    if (purpose === 'email_verification') {
+      if (existing) {
+        return {
+          success: false,
+          error: 'This email address is already linked to an existing account. Please choose a different email.',
+        }
+      }
+    }
+
+    const { code, expires_at } = await dataStore.createEmailOtp(normalizedEmail, purpose)
+
+    console.log(`[Tier 2: Auth Logic] Generated OTP for ${normalizedEmail} (${purpose}): [${code}] (Valid for 10 min)`)
+
+    // Attempt real email dispatch via Resend API or SMTP
+    const emailResult = await emailService.sendOtpEmail(normalizedEmail, code, name || existing?.name, purpose)
+
+    let deliveryMessage = `A 6-digit verification code has been dispatched to ${normalizedEmail}. Please check your inbox.`
+    if (purpose === 'password_reset') {
+      deliveryMessage = `A 6-digit password reset code has been dispatched to ${normalizedEmail}.`
+    } else if (purpose === 'email_verification') {
+      deliveryMessage = `A 6-digit verification code has been dispatched to your new email (${normalizedEmail}).`
+    }
+
+    if (emailResult.provider === 'simulated') {
+      deliveryMessage = `A 6-digit verification code has been generated. To receive real emails in your inbox, configure RESEND_API_KEY or SMTP in Settings.`
+    }
 
     return {
       success: true,
-      message: `A 6-digit verification code has been dispatched to ${normalizedEmail}`,
+      message: deliveryMessage,
+      deliveryProvider: emailResult.provider,
+      deliveredToInbox: emailResult.provider === 'resend' || emailResult.provider === 'smtp',
       expiresInSeconds: 600,
       expiresAt: expires_at,
-      previewCode: code, // Convenient demo simulation for preview iframe
+      previewCode: code, // Convenient demo & fallback code
     }
   }
 
@@ -178,6 +219,14 @@ export class AuthService {
       }
     }
 
+    // Check password if provided
+    if (params.password) {
+      const isPasswordValid = await dataStore.verifyPassword(normalizedEmail, params.password)
+      if (!isPasswordValid) {
+        throw new Error('Incorrect password. Please try again or click "Forgot Password?".')
+      }
+    }
+
     // Generate secure authenticated token payload
     const tokenPayload = {
       id: profile.id,
@@ -217,6 +266,144 @@ export class AuthService {
     const profile = await dataStore.getProfile(userId)
     if (!profile) throw new Error('User profile not found')
     return profile
+  }
+
+  /**
+   * Resets password using verified OTP token
+   */
+  async resetPassword(params: { email: string; newPassword: string; token: string }) {
+    const { email, newPassword, token } = params
+    if (!email || !newPassword || !token) {
+      throw new Error('Email, new password, and verification token are required')
+    }
+    if (newPassword.length < 6) {
+      throw new Error('Password must be at least 6 characters long')
+    }
+
+    const normalizedEmail = email.trim().toLowerCase()
+    const otpRecord = await dataStore.getLatestOtp(normalizedEmail)
+
+    if (!otpRecord || !otpRecord.verified) {
+      throw new Error('Verification required. Please verify your OTP code before resetting your password.')
+    }
+
+    if (otpRecord.verification_token !== token) {
+      throw new Error('Invalid or expired verification session token. Please request a new code.')
+    }
+
+    if (otpRecord.purpose !== 'password_reset') {
+      throw new Error('Verification code is not designated for password reset.')
+    }
+
+    // Save new password
+    await dataStore.setPassword(normalizedEmail, newPassword)
+
+    const profiles = await dataStore.listProfiles()
+    const profile = profiles.find(p => p.email.toLowerCase() === normalizedEmail)
+    if (profile) {
+      await dataStore.setPassword(profile.id, newPassword)
+    }
+
+    // Sync with Supabase client if available
+    const client = getSupabaseClient()
+    if (client && profile) {
+      try {
+        await client.auth.admin.updateUserById(profile.id, { password: newPassword })
+      } catch (_) {}
+    }
+
+    // Consume OTP token
+    await dataStore.consumeOtp(normalizedEmail)
+
+    // Security audit
+    await dataStore.logAudit({
+      actor_id: profile?.id || 'guest',
+      actor_email: normalizedEmail,
+      action: 'PASSWORD_RESET_SUCCESS',
+      target_type: 'user',
+      target_id: profile?.id || normalizedEmail,
+      target_label: `Password successfully reset for ${normalizedEmail}`,
+    })
+
+    return {
+      success: true,
+      message: 'Your password has been successfully reset! You can now sign in with your new credentials.',
+    }
+  }
+
+  /**
+   * Changes user email after verifying OTP dispatched to the new email address
+   */
+  async changeEmail(params: { userId: string; newEmail: string; token: string }) {
+    const { userId, newEmail, token } = params
+    if (!userId || !newEmail || !token) {
+      throw new Error('User ID, new email address, and verification token are required')
+    }
+
+    const normalizedNew = newEmail.trim().toLowerCase()
+    if (!normalizedNew.includes('@')) {
+      throw new Error('Please enter a valid email address')
+    }
+
+    const profile = await dataStore.getProfile(userId)
+    if (!profile) {
+      throw new Error('User profile not found')
+    }
+
+    if (profile.email.toLowerCase() === normalizedNew) {
+      throw new Error('The new email address cannot be the same as your current email')
+    }
+
+    // Verify new email is not already taken
+    const allProfiles = await dataStore.listProfiles()
+    const isTaken = allProfiles.some(p => p.id !== userId && p.email.toLowerCase() === normalizedNew)
+    if (isTaken) {
+      throw new Error('This email address is already in use by another account.')
+    }
+
+    // Validate OTP record for new email
+    const otpRecord = await dataStore.getLatestOtp(normalizedNew)
+    if (!otpRecord || !otpRecord.verified) {
+      throw new Error('Verification required. Please verify the 6-digit OTP code sent to your new email.')
+    }
+
+    if (otpRecord.verification_token !== token) {
+      throw new Error('Invalid or expired verification session token. Please request a new code.')
+    }
+
+    // Perform the email update in store
+    const updatedProfile = await dataStore.updateEmail(userId, normalizedNew)
+    if (!updatedProfile) {
+      throw new Error('Failed to update email address')
+    }
+
+    // Consume OTP token
+    await dataStore.consumeOtp(normalizedNew)
+
+    // Generate renewed session token
+    const tokenPayload = {
+      id: updatedProfile.id,
+      email: updatedProfile.email,
+      name: updatedProfile.name,
+      role: updatedProfile.role,
+      issuedAt: Date.now(),
+    }
+    const newToken = Buffer.from(JSON.stringify(tokenPayload)).toString('base64')
+
+    return {
+      success: true,
+      profile: updatedProfile,
+      token: newToken,
+      user: {
+        id: updatedProfile.id,
+        email: updatedProfile.email,
+        user_metadata: {
+          name: updatedProfile.name,
+          role: updatedProfile.role,
+        },
+      },
+      message: `Your email address has been successfully updated to ${normalizedNew}.`,
+    }
   }
 }
 

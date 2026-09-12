@@ -306,5 +306,21 @@ export const authApi = {
     })
     return res.data
   },
+
+  resetPassword: async ({ email, newPassword, token }) => {
+    const res = await request('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ email, newPassword, token }),
+    })
+    return res.data
+  },
+
+  changeEmail: async ({ userId, newEmail, token }) => {
+    const res = await request('/auth/change-email', {
+      method: 'POST',
+      body: JSON.stringify({ userId, newEmail, token }),
+    })
+    return res.data
+  },
 }
 

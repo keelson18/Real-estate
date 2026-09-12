@@ -78,6 +78,34 @@ export async function login(req: Request, res: Response, next: NextFunction) {
   }
 }
 
+export async function resetPassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { email, newPassword, token } = req.body
+    const result = await authService.resetPassword({ email, newPassword, token })
+    res.json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}
+
+export async function changeEmail(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { userId, newEmail, token } = req.body
+    const result = await authService.changeEmail({ userId, newEmail, token })
+    res.json({
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    })
+  } catch (err: any) {
+    next(err)
+  }
+}
+
 export async function getMe(req: Request, res: Response, next: NextFunction) {
   try {
     const user = (req as any).user
