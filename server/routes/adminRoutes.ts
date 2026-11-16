@@ -7,12 +7,16 @@ import {
   getNotificationLogs,
   getPlatformSettings,
   updatePlatformSetting,
-  getArchitectureStatus,
+  getSystemStatus,
   getSupabaseStatus,
   migrateSupabaseData,
 } from '../controllers/adminController'
+import { requireAuth, requireRole } from '../middleware/authMiddleware'
 
 const router = Router()
+
+// Every administrative endpoint requires an authenticated administrator
+router.use(requireAuth, requireRole('admin'))
 
 router.get('/stats', getAdminStats)
 router.patch('/properties/:id/verify', verifyProperty)
@@ -21,7 +25,7 @@ router.get('/audit-logs', getAuditLogs)
 router.get('/notification-logs', getNotificationLogs)
 router.get('/settings', getPlatformSettings)
 router.patch('/settings/:key', updatePlatformSetting)
-router.get('/architecture', getArchitectureStatus)
+router.get('/system-status', getSystemStatus)
 router.get('/supabase/status', getSupabaseStatus)
 router.post('/supabase/migrate', migrateSupabaseData)
 

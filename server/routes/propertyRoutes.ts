@@ -6,15 +6,15 @@ import {
   updateProperty,
   deleteProperty,
 } from '../controllers/propertyController'
-import { validatePropertyInput } from '../middleware/validator'
-import { requireAuth } from '../middleware/authMiddleware'
+import { validatePropertyInput, validatePropertyUpdate } from '../middleware/validator'
+import { requireAuth, requireRole } from '../middleware/authMiddleware'
 
 const router = Router()
 
 router.get('/', getProperties)
 router.get('/:id', getPropertyById)
-router.post('/', validatePropertyInput, createProperty)
-router.patch('/:id', updateProperty)
-router.delete('/:id', deleteProperty)
+router.post('/', requireAuth, requireRole('owner', 'admin'), validatePropertyInput, createProperty)
+router.patch('/:id', requireAuth, requireRole('owner', 'admin'), validatePropertyUpdate, updateProperty)
+router.delete('/:id', requireAuth, requireRole('owner', 'admin'), deleteProperty)
 
 export default router

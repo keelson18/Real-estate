@@ -1,43 +1,10 @@
 import { Response, NextFunction } from 'express'
 import { AuthRequest } from '../middleware/authMiddleware'
-import { profileService } from '../services/profileService'
 import { adminService } from '../services/adminService'
-import { architectureService } from '../services/architectureService'
 import { supabaseMigrationService } from '../services/supabaseMigrationService'
+import { badRequest } from '../utils/AppError'
 
-// Profiles
-export async function getProfile(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const id = (req.params.id as string) || req.user?.id
-    if (!id) return res.status(400).json({ success: false, error: 'User ID required' })
-
-    const profile = await profileService.getProfile(id)
-    if (!profile) return res.status(404).json({ success: false, error: 'User profile not found' })
-
-    res.json({ success: true, data: profile })
-  } catch (err) {
-    next(err)
-  }
-}
-
-export async function updateProfile(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const id = (req.params.id as string) || req.user?.id || 'usr-buyer-01'
-    const updated = await profileService.updateProfile(id, req.body)
-    res.json({ success: true, data: updated, message: 'Profile updated successfully.' })
-  } catch (err) {
-    next(err)
-  }
-}
-
-export async function listUsers(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const users = await profileService.listUsers()
-    res.json({ success: true, data: users, count: users.length })
-  } catch (err) {
-    next(err)
-  }
-}
+const ASSIGNABLE_ROLES = ['buyer', 'owner', 'admin'] as const
 
 // Admin
 export async function getAdminStats(req: AuthRequest, res: Response, next: NextFunction) {
@@ -53,7 +20,7 @@ export async function verifyProperty(req: AuthRequest, res: Response, next: Next
   try {
     const id = req.params.id as string
     const { isVerified } = req.body
-    const adminId = req.user?.id || 'usr-admin-01'
+    const adminId = req.user!.id
 
     const updated = await adminService.verifyProperty(id, !!isVerified, adminId)
     res.json({ success: true, data: updated, message: isVerified ? 'Property verified' : 'Property unverified' })
@@ -66,7 +33,11 @@ export async function updateUserRole(req: AuthRequest, res: Response, next: Next
   try {
     const id = req.params.id as string
     const { role } = req.body
-    const adminId = req.user?.id || 'usr-admin-01'
+    const adminId = req.user!.id
+
+    if (!ASSIGNABLE_ROLES.includes(role)) {
+      throw badRequest(`Role must be one of: ${ASSIGNABLE_ROLES.join(', ')}.`, 'INVALID_ROLE')
+    }
 
     const updated = await adminService.updateUserRole(id, role, adminId)
     res.json({ success: true, data: updated, message: `User role updated to ${role}.` })
@@ -106,7 +77,7 @@ export async function updatePlatformSetting(req: AuthRequest, res: Response, nex
   try {
     const key = req.params.key as string
     const { value } = req.body
-    const adminId = req.user?.id || 'usr-admin-01'
+    const adminId = req.user!.id
 
     const updated = await adminService.updateSetting(key, value, adminId)
     res.json({ success: true, data: updated, message: 'Setting updated successfully.' })
@@ -115,10 +86,10 @@ export async function updatePlatformSetting(req: AuthRequest, res: Response, nex
   }
 }
 
-// System Architecture Status
-export async function getArchitectureStatus(req: AuthRequest, res: Response, next: NextFunction) {
+// Reliable runtime status reported by the server (no network probes, no secrets)
+export async function getSystemStatus(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const status = await architectureService.getArchitectureStatus()
+    const status = await adminService.getSystemStatus()
     res.json({ success: true, data: status })
   } catch (err) {
     next(err)

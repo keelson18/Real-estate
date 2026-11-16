@@ -8,6 +8,25 @@ import {
   initialAuditLogs,
 } from '../db/seedData'
 
+const PROBE_TIMEOUT_MS = 3000
+const TABLE_PROBE_TIMEOUT_MS = 2500
+
+function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)), timeoutMs)
+    Promise.resolve(promise).then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error) => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
 export class SupabaseMigrationService {
   async getStatus() {
     const client = getSupabaseClient(false)
@@ -45,27 +64,49 @@ export class SupabaseMigrationService {
     }
 
     try {
-      // Test basic connectivity via ping
-      const pingRes = await fetch(`${url}/rest/v1/`, {
-        headers: {
-          'apikey': key,
-          'Authorization': `Bearer ${key}`,
-        },
-      })
-      latencyMs = Date.now() - startTime
-      connected = pingRes.status < 500
+      // Bound the connectivity probe so an unreachable host cannot stall the request
+      const controller = new AbortController()
+      const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
+      try {
+        const pingRes = await fetch(`${url}/rest/v1/`, {
+          headers: {
+            'apikey': key,
+            'Authorization': `Bearer ${key}`,
+          },
+          signal: controller.signal,
+        })
+        latencyMs = Date.now() - startTime
+        connected = pingRes.status < 500
+      } finally {
+        clearTimeout(timeoutId)
+      }
     } catch (err: any) {
       connected = false
       latencyMs = Date.now() - startTime
+    }
+
+    // Skip per-table probing entirely when the endpoint is unreachable
+    if (!connected) {
+      return {
+        connected: false,
+        url,
+        keyPreview: key ? `${key.substring(0, 14)}...${key.substring(key.length - 6)}` : 'not_configured',
+        latencyMs,
+        tables: {},
+        allTablesReady: false,
+        message: 'Supabase did not respond to the connection probe; table checks were skipped.',
+      }
     }
 
     // Inspect each table
     let allReady = true
     for (const name of tableNames) {
       try {
-        const { data, error, count } = await client
-          .from(name)
-          .select('*', { count: 'exact', head: true })
+        const { data, error, count } = await withTimeout(
+          client.from(name).select('*', { count: 'exact', head: true }),
+          TABLE_PROBE_TIMEOUT_MS,
+          `Table check for "${name}"`
+        )
 
         if (error) {
           allReady = false
@@ -109,14 +150,21 @@ export class SupabaseMigrationService {
       throw new Error('Supabase client is not available. Please check environment configuration.')
     }
 
+    // Fail fast with an actionable message instead of attempting each table write
+    const status = await this.getStatus()
+    if (!status.connected) {
+      throw new Error(status.message || 'Supabase is not reachable; no records were written.')
+    }
+
     const migrationReport: Record<string, { attempted: number; succeeded: number; error?: string }> = {}
 
     // 1. Profiles
     try {
-      const { data, error } = await client
-        .from('profiles')
-        .upsert(initialProfiles, { onConflict: 'id' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('profiles').upsert(initialProfiles, { onConflict: 'id' }).select(),
+        8000,
+        'Profile sync'
+      )
       
       migrationReport.profiles = {
         attempted: initialProfiles.length,
@@ -133,10 +181,11 @@ export class SupabaseMigrationService {
         const { profiles, ...rest } = p
         return rest
       })
-      const { data, error } = await client
-        .from('properties')
-        .upsert(sanitizedProperties, { onConflict: 'id' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('properties').upsert(sanitizedProperties, { onConflict: 'id' }).select(),
+        8000,
+        'Property sync'
+      )
 
       migrationReport.properties = {
         attempted: sanitizedProperties.length,
@@ -149,10 +198,11 @@ export class SupabaseMigrationService {
 
     // 3. Reviews
     try {
-      const { data, error } = await client
-        .from('reviews')
-        .upsert(initialReviews, { onConflict: 'id' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('reviews').upsert(initialReviews, { onConflict: 'id' }).select(),
+        8000,
+        'Review sync'
+      )
 
       migrationReport.reviews = {
         attempted: initialReviews.length,
@@ -165,10 +215,11 @@ export class SupabaseMigrationService {
 
     // 4. Platform Settings
     try {
-      const { data, error } = await client
-        .from('platform_settings')
-        .upsert(initialPlatformSettings, { onConflict: 'key' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('platform_settings').upsert(initialPlatformSettings, { onConflict: 'key' }).select(),
+        8000,
+        'Platform settings sync'
+      )
 
       migrationReport.platform_settings = {
         attempted: initialPlatformSettings.length,
@@ -181,10 +232,11 @@ export class SupabaseMigrationService {
 
     // 5. Notification Logs
     try {
-      const { data, error } = await client
-        .from('notification_logs')
-        .upsert(initialNotificationLogs, { onConflict: 'id' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('notification_logs').upsert(initialNotificationLogs, { onConflict: 'id' }).select(),
+        8000,
+        'Notification sync'
+      )
 
       migrationReport.notification_logs = {
         attempted: initialNotificationLogs.length,
@@ -197,10 +249,11 @@ export class SupabaseMigrationService {
 
     // 6. Audit Logs
     try {
-      const { data, error } = await client
-        .from('audit_logs')
-        .upsert(initialAuditLogs, { onConflict: 'id' })
-        .select()
+      const { data, error } = await withTimeout(
+        client.from('audit_logs').upsert(initialAuditLogs, { onConflict: 'id' }).select(),
+        8000,
+        'Audit log sync'
+      )
 
       migrationReport.audit_logs = {
         attempted: initialAuditLogs.length,

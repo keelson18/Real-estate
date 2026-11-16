@@ -1,10 +1,10 @@
 import { supabase } from '../lib/supabase'
 
 /**
- * Presentation Tier API Client
+ * API client
  * 
- * Provides an isolated service layer for the React presentation tier to interact
- * with the Express Application / Business Logic Tier (`/api/*`).
+ * Provides an isolated service layer for the React application to interact with
+ * the Express API (`/api/*`).
  */
 
 async function getAuthHeader() {
@@ -49,9 +49,21 @@ async function request(endpoint, options = {}) {
     payload = { success: response.ok }
   }
 
+  if (response.status === 401) {
+    // Stale or revoked credentials: drop the cached session so the UI can re-authenticate
+    try {
+      localStorage.removeItem('xprop_user')
+      localStorage.removeItem('xprop_token')
+      window.dispatchEvent(new CustomEvent('xprop:unauthorized'))
+    } catch (_) {}
+  }
+
   if (!response.ok) {
     const errorMsg = payload?.error || `HTTP ${response.status}: Request failed`
-    throw new Error(errorMsg)
+    const error = new Error(errorMsg)
+    error.code = payload?.code || 'REQUEST_FAILED'
+    error.status = response.status
+    throw error
   }
 
   return payload
@@ -247,6 +259,11 @@ export const adminApi = {
     return res.data
   },
 
+  getSystemStatus: async () => {
+    const res = await request('/admin/system-status')
+    return res.data
+  },
+
   getSupabaseStatus: async () => {
     const res = await request('/admin/supabase/status')
     return res.data
@@ -260,10 +277,10 @@ export const adminApi = {
   },
 }
 
-// 8. Architecture Tier Telemetry Service
-export const architectureApi = {
-  getStatus: async () => {
-    const res = await request('/architecture/status')
+// 8b. Public marketplace aggregates
+export const statsApi = {
+  getPublicStats: async () => {
+    const res = await request('/stats/public')
     return res.data
   },
 }
@@ -319,6 +336,14 @@ export const authApi = {
     const res = await request('/auth/change-email', {
       method: 'POST',
       body: JSON.stringify({ newEmail, token }),
+    })
+    return res.data
+  },
+
+  changePassword: async ({ currentPassword, newPassword }) => {
+    const res = await request('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
     })
     return res.data
   },

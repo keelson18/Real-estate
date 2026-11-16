@@ -12,7 +12,7 @@ window.addEventListener('unhandledrejection', (event) => {
     reason.includes('realtime') ||
     reason.includes('Failed to fetch')
   ) {
-    console.warn('[Network Resiliency Notice] Handled background connection event:', reason)
+    console.warn('Handled background connection event:', reason)
     event.preventDefault()
   }
 })

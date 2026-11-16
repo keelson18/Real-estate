@@ -19,9 +19,11 @@ import {
   PlatformSetting,
   EmailOtpRecord,
 } from '../types'
+import { hashPassword, verifyPasswordHash } from '../utils/password'
+import { DEMO_ACCOUNTS, DEMO_ACCOUNT_PASSWORD } from './demoAccounts'
 
 /**
- * Tier 3: Data Store Layer
+ * Data store layer
  * 
  * Provides unified, resilient data access operations. If remote Supabase is connected,
  * queries and mutations target the Supabase PostgreSQL database. Otherwise, uses an
@@ -47,8 +49,16 @@ class DataStore {
   private seedDefaults() {
     initialProfiles.forEach((p) => {
       this.profiles.set(p.id, { ...p })
-      this.passwords.set(p.email.toLowerCase(), 'password123')
-      this.passwords.set(p.id, 'password123')
+      const seededHash = hashPassword('password123')
+      this.passwords.set(p.email.toLowerCase(), seededHash)
+      this.passwords.set(p.id, seededHash)
+    })
+
+    // Demo personas shown on the sign-in screen share the documented demo password
+    Object.entries(DEMO_ACCOUNTS).forEach(([email, account]) => {
+      const demoHash = hashPassword(DEMO_ACCOUNT_PASSWORD)
+      this.passwords.set(email, demoHash)
+      this.passwords.set(account.id, demoHash)
     })
     initialProperties.forEach((p) => {
       const owner = this.profiles.get(p.owner_id)
@@ -293,8 +303,7 @@ class DataStore {
     return items.filter((v) => v.user_id === userId)
   }
 
-  async createViewingRequest(req: Omit<ViewingRequest, 'id' | 'created_at'>): Promise<ViewingRequest> {
-    const newReq: ViewingRequest = {
+  async createViewingRequest(req: Omit<ViewingRequest, 'id' | 'created_at'>): Promise<ViewingRequest> {    const newReq: ViewingRequest = {
       ...req,
       id: `view-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       created_at: new Date().toISOString(),
@@ -323,8 +332,35 @@ class DataStore {
     return newReq
   }
 
-  async updateViewingRequestStatus(id: string, status: ViewingRequest['status']): Promise<ViewingRequest | null> {
-    const existing = this.viewingRequests.get(id)
+  async listAllViewingRequests(): Promise<ViewingRequest[]> {
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('viewing_requests')
+          .select('*, properties(*), profiles(*)')
+          .order('created_at', { ascending: false })
+        if (!error && data) return data as ViewingRequest[]
+      } catch (_) {}
+    }
+    return Array.from(this.viewingRequests.values())
+  }
+
+  async getViewingRequestById(id: string): Promise<ViewingRequest | null> {    const client = getSupabaseClient()
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('viewing_requests')
+          .select('*, properties(*), profiles(*)')
+          .eq('id', id)
+          .maybeSingle()
+        if (!error && data) return data as ViewingRequest
+      } catch (_) {}
+    }
+    return this.viewingRequests.get(id) || null
+  }
+
+  async updateViewingRequestStatus(id: string, status: ViewingRequest['status']): Promise<ViewingRequest | null> {    const existing = this.viewingRequests.get(id)
     if (!existing) return null
     existing.status = status
     this.viewingRequests.set(id, existing)
@@ -374,8 +410,21 @@ class DataStore {
     return msgs.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
   }
 
-  async sendMessage(msg: Omit<Message, 'id' | 'created_at' | 'is_read'>): Promise<Message> {
-    const newMsg: Message = {
+  async listAllMessages(): Promise<Message[]> {
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('messages')
+          .select('id, sender_id, receiver_id, property_id, content, is_read, created_at')
+          .order('created_at', { ascending: false })
+        if (!error && data) return data as Message[]
+      } catch (_) {}
+    }
+    return Array.from(this.messages.values())
+  }
+
+  async sendMessage(msg: Omit<Message, 'id' | 'created_at' | 'is_read'>): Promise<Message> {    const newMsg: Message = {
       ...msg,
       id: `msg-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       is_read: false,
@@ -609,13 +658,13 @@ class DataStore {
 
     this.otpRecords.set(normalizedEmail, record)
 
-    // Log notification
+    // Log notification (verification codes are never written to logs)
     await this.logNotification({
       owner_id: 'system',
       renter_id: 'system',
       trigger_type: 'system',
       channel: 'email',
-      message: `XProperty Verification Code: [${code}]. Valid for 10 minutes to verify ${normalizedEmail}.`,
+      message: `XProperty verification code dispatched to ${normalizedEmail} (valid for 10 minutes).`,
       status: 'delivered',
       owner_email: normalizedEmail,
     })
@@ -676,7 +725,7 @@ class DataStore {
       target_type: 'email_verification',
       target_id: normalizedEmail,
       target_label: `Email successfully verified: ${normalizedEmail}`,
-      metadata: { token: verification_token },
+      metadata: { purpose: record.purpose },
     })
 
     return { verified: true, token: verification_token }
@@ -695,7 +744,11 @@ class DataStore {
   // --- PASSWORD & CREDENTIAL MANAGEMENT ---
   async setPassword(userIdOrEmail: string, password: string): Promise<void> {
     const key = userIdOrEmail.trim().toLowerCase()
-    this.passwords.set(key, password)
+    this.passwords.set(key, hashPassword(password))
+  }
+
+  async hasPassword(userIdOrEmail: string): Promise<boolean> {
+    return this.passwords.has(userIdOrEmail.trim().toLowerCase())
   }
 
   async verifyPassword(userIdOrEmail: string, password: string): Promise<boolean> {
@@ -704,11 +757,8 @@ class DataStore {
     }
     const key = userIdOrEmail.trim().toLowerCase()
     const stored = this.passwords.get(key)
-    if (!stored) {
-      // Default fallback for demo / seeded users
-      return password === 'password123'
-    }
-    return stored === password
+    if (!stored) return false
+    return verifyPasswordHash(password, stored)
   }
 
   // --- EMAIL UPDATE ---

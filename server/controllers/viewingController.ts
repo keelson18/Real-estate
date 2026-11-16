@@ -1,11 +1,13 @@
 import { Response, NextFunction } from 'express'
 import { AuthRequest } from '../middleware/authMiddleware'
 import { viewingService } from '../services/viewingService'
+import { badRequest } from '../utils/AppError'
 
 export async function getViewings(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const userId = req.user?.id || (req.query.userId as string) || 'usr-buyer-01'
-    const role = req.user?.role || (req.query.role as string) || 'buyer'
+    // Identity and role are derived from the session; query overrides are ignored
+    const userId = req.user!.id
+    const role = req.user!.role
 
     const viewings = await viewingService.getViewings(userId, role)
     res.json({ success: true, data: viewings })
@@ -16,9 +18,13 @@ export async function getViewings(req: AuthRequest, res: Response, next: NextFun
 
 export async function createViewing(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const userId = req.user?.id || req.body.user_id || 'usr-buyer-01'
-    const userEmail = req.user?.email || 'buyer@example.com'
-    const userName = req.user?.name || req.body.user_name || 'Buyer'
+    const userId = req.user!.id
+    const userEmail = req.user!.email
+    const userName = req.user!.name
+
+    if (req.body.user_id !== undefined && req.body.user_id !== userId) {
+      throw badRequest('Viewing requests can only be created for your own account.', 'IDENTITY_MISMATCH')
+    }
 
     const viewing = await viewingService.createViewing(userId, userEmail, userName, req.body)
     res.status(201).json({ success: true, data: viewing, message: 'Viewing request submitted successfully.' })
@@ -31,8 +37,8 @@ export async function updateViewingStatus(req: AuthRequest, res: Response, next:
   try {
     const id = req.params.id as string
     const { status } = req.body
-    const userId = req.user?.id || 'usr-owner-01'
-    const userRole = req.user?.role || 'owner'
+    const userId = req.user!.id
+    const userRole = req.user!.role
 
     const updated = await viewingService.updateViewingStatus(id, status, userId, userRole)
     res.json({ success: true, data: updated, message: `Viewing request marked as ${status}.` })

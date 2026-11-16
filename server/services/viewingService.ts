@@ -1,5 +1,6 @@
 import { dataStore } from '../db/dataStore'
 import { ViewingRequest } from '../types'
+import { forbidden, notFound } from '../utils/AppError'
 
 export class ViewingService {
   async getViewings(userId: string, role: string): Promise<ViewingRequest[]> {
@@ -24,16 +25,21 @@ export class ViewingService {
       notes: data.notes || '',
     })
 
-    // Trigger Notification for the property owner
-    await dataStore.logNotification({
-      owner_id: property.owner_id,
-      renter_id: userId,
-      property_id: property.id,
-      trigger_type: 'view_request',
-      channel: 'sms',
-      message: `${userName} has requested an in-person viewing for "${property.title}" on ${data.requested_date}.`,
-      status: 'sent',
-    })
+    // Trigger Notification for the property owner when SMS notifications are enabled
+    const settings = await dataStore.getSettings()
+    const smsEnabled = settings.find((s) => s.key === 'sms_notifications_enabled')?.value !== false
+
+    if (smsEnabled) {
+      await dataStore.logNotification({
+        owner_id: property.owner_id,
+        renter_id: userId,
+        property_id: property.id,
+        trigger_type: 'view_request',
+        channel: 'sms',
+        message: `${userName} has requested an in-person viewing for "${property.title}" on ${data.requested_date}.`,
+        status: 'sent',
+      })
+    }
 
     await dataStore.logAudit({
       actor_id: userId,
@@ -53,8 +59,22 @@ export class ViewingService {
     userId: string,
     userRole: string
   ): Promise<ViewingRequest> {
+    const existing = await dataStore.getViewingRequestById(viewingId)
+    if (!existing) throw notFound('Viewing request not found.', 'VIEWING_NOT_FOUND')
+
+    if (userRole !== 'admin') {
+      const property = await dataStore.getPropertyById(existing.property_id)
+      const isPropertyOwner = property?.owner_id === userId
+      const isRequester = existing.user_id === userId
+
+      // Property owners manage incoming requests; requesters may only cancel their own
+      if (!isPropertyOwner && !(isRequester && status === 'cancelled')) {
+        throw forbidden('You do not have permission to update this viewing request.', 'FORBIDDEN')
+      }
+    }
+
     const updated = await dataStore.updateViewingRequestStatus(viewingId, status)
-    if (!updated) throw new Error('Viewing request not found.')
+    if (!updated) throw notFound('Viewing request not found.', 'VIEWING_NOT_FOUND')
 
     await dataStore.logAudit({
       actor_id: userId,

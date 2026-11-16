@@ -19,7 +19,6 @@ export async function sendOtp(req: Request, res: Response, next: NextFunction) {
     next(err)
   }
 }
-
 export async function verifyOtp(req: Request, res: Response, next: NextFunction) {
   try {
     const { email, code } = req.body
@@ -44,12 +43,13 @@ export async function verifyOtp(req: Request, res: Response, next: NextFunction)
 
 export async function finalizeRegistration(req: Request, res: Response, next: NextFunction) {
   try {
-    const { email, name, phone, role, verificationToken } = req.body
+    const { email, name, phone, role, password, verificationToken } = req.body
     const result = await authService.finalizeRegistration({
       email,
       name,
       phone,
       role,
+      password,
       verificationToken,
     })
 
@@ -87,12 +87,6 @@ export async function login(req: Request, res: Response, next: NextFunction) {
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
-    if (err.message && (err.message.includes('Invalid email or password') || err.message.includes('required') || err.message.includes('deactivated'))) {
-      return res.status(400).json({
-        success: false,
-        error: err.message,
-      })
-    }
     next(err)
   }
 }
@@ -113,12 +107,6 @@ export async function resetPassword(req: Request, res: Response, next: NextFunct
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
-    if (err.message) {
-      return res.status(400).json({
-        success: false,
-        error: err.message,
-      })
-    }
     next(err)
   }
 }
@@ -147,12 +135,24 @@ export async function changeEmail(req: Request, res: Response, next: NextFunctio
       timestamp: new Date().toISOString(),
     })
   } catch (err: any) {
-    if (err.message) {
-      return res.status(400).json({
-        success: false,
-        error: err.message,
-      })
+    next(err)
+  }
+}
+
+export async function changePassword(req: Request, res: Response, next: NextFunction) {
+  try {
+    const authUser = (req as any).user
+    if (!authUser?.id) {
+      return res.status(401).json({ success: false, error: 'Authentication required.' })
     }
+    const { currentPassword, newPassword } = req.body
+    const result = await authService.changePassword({
+      userId: authUser.id,
+      currentPassword,
+      newPassword,
+    })
+    res.json({ success: true, data: result, timestamp: new Date().toISOString() })
+  } catch (err: any) {
     next(err)
   }
 }

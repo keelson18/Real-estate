@@ -11,7 +11,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { profilesApi } from '../services/api'
+import { profilesApi, authApi } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import EmailChangeCard from '../components/profile/EmailChangeCard'
@@ -27,7 +27,7 @@ export default function ProfileSettings() {
     gender: profile?.gender ?? '',
     notification_pref: profile?.notification_pref ?? 'both',
   })
-  const [passwords, setPasswords] = useState({ newPwd: '', confirm: '' })
+  const [passwords, setPasswords] = useState({ currentPwd: '', newPwd: '', confirm: '' })
   const [showPwd, setShowPwd] = useState(false)
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPassword, setSavingPassword] = useState(false)
@@ -57,6 +57,10 @@ export default function ProfileSettings() {
 
   const savePassword = async (e) => {
     e.preventDefault()
+    if (!passwords.currentPwd) {
+      toastError('Please enter your current password')
+      return
+    }
     if (passwords.newPwd !== passwords.confirm) {
       toastError('Passwords do not match')
       return
@@ -66,13 +70,35 @@ export default function ProfileSettings() {
       return
     }
     setSavingPassword(true)
-    const { error: err } = await supabase.auth.updateUser({ password: passwords.newPwd })
-    setSavingPassword(false)
-    if (err) {
-      toastError(err.message)
-    } else {
+    try {
+      await authApi.changePassword({
+        currentPassword: passwords.currentPwd,
+        newPassword: passwords.newPwd,
+      })
+
+      // Keep the Supabase credential in sync when a Supabase session is active
+      if (supabase?.auth) {
+        try {
+          await supabase.auth.updateUser({ password: passwords.newPwd })
+        } catch (_) {}
+      }
+
       success('Password updated')
-      setPasswords({ newPwd: '', confirm: '' })
+      setPasswords({ currentPwd: '', newPwd: '', confirm: '' })
+    } catch (err) {
+      if (err.code === 'NO_LOCAL_CREDENTIALS' && supabase?.auth) {
+        const { error: sbError } = await supabase.auth.updateUser({ password: passwords.newPwd })
+        if (sbError) {
+          toastError(sbError.message)
+        } else {
+          success('Password updated')
+          setPasswords({ currentPwd: '', newPwd: '', confirm: '' })
+        }
+      } else {
+        toastError(err.message)
+      }
+    } finally {
+      setSavingPassword(false)
     }
   }
 
@@ -235,6 +261,20 @@ export default function ProfileSettings() {
             Change Password
           </h3>
           <form onSubmit={savePassword} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                Current Password
+              </label>
+              <input
+                type="password"
+                value={passwords.currentPwd}
+                onChange={e => updatePwd('currentPwd', e.target.value)}
+                required
+                autoComplete="current-password"
+                className="w-full px-4 py-2.5 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white transition text-sm"
+                placeholder="••••••••"
+              />
+            </div>
             <div>
               <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
                 New Password

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, MapPin, TrendingUp, Shield, MessageCircle, Star } from 'lucide-react'
-import { propertiesApi, favoritesApi, adminApi } from '../services/api'
+import { propertiesApi, favoritesApi, statsApi } from '../services/api'
 import PropertyCard from '../components/PropertyCard'
 import PropertyGrid from '../components/PropertyGrid'
 import { PropertyGridSkeleton } from '../components/ui/Skeleton'
@@ -14,7 +14,7 @@ export default function Home() {
   const [search, setSearch] = useState('')
   const [featured, setFeatured] = useState([])
   const [favorites, setFavorites] = useState(new Set())
-  const [stats, setStats] = useState({ listings: 0, users: 0, sold: 0 })
+  const [stats, setStats] = useState({ listings: 0, users: 0, sold: 0, cities: 0 })
   const [loading, setLoading] = useState(true)
   const [fetchError, setFetchError] = useState(null)
   const { user } = useAuth()
@@ -38,12 +38,13 @@ export default function Home() {
 
   const fetchStats = async () => {
     try {
-      const data = await adminApi.getStats()
+      const data = await statsApi.getPublicStats()
       if (data) {
         setStats({
-          listings: data.verifiedProperties || data.totalProperties || 0,
+          listings: data.activeListings || 0,
           users: data.totalUsers || 0,
-          sold: Math.floor((data.totalProperties || 0) * 0.4),
+          sold: data.closedDeals || 0,
+          cities: data.citiesAvailable || 0,
         })
       }
     } catch (_) {}
@@ -85,7 +86,7 @@ export default function Home() {
     { label: 'Active Listings', value: stats.listings > 0 ? `${stats.listings.toLocaleString()}` : '0' },
     { label: 'Registered Users', value: stats.users > 0 ? `${stats.users.toLocaleString()}` : '0' },
     { label: 'Deals Closed', value: stats.sold > 0 ? `${stats.sold.toLocaleString()}` : '0' },
-    { label: 'Cities Available', value: '150+' },
+    { label: 'Cities Available', value: stats.cities > 0 ? `${stats.cities.toLocaleString()}` : '0' },
   ]
 
   const features = [

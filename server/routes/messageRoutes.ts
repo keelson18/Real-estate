@@ -5,8 +5,11 @@ import {
   markAsRead,
 } from '../controllers/messageController'
 import { validateMessageInput } from '../middleware/validator'
+import { requireAuth } from '../middleware/authMiddleware'
 
 const router = Router()
+
+router.use(requireAuth)
 
 router.get('/', getMessages)
 router.post('/', validateMessageInput, sendMessage)

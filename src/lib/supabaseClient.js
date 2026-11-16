@@ -190,13 +190,13 @@ export async function fetchPropertiesFromDb(filters = {}) {
     const { data, count, error } = await query
 
     if (error) {
-      console.warn('[Supabase Database Query] Remote query response note:', error.message)
+      console.warn('Remote query response note:', error.message)
       return { data: null, count: 0, error }
     }
 
     return { data: data || [], count: count || 0, error: null }
   } catch (err) {
-    console.error('[Supabase Client] Exception executing query:', err)
+    console.error('Exception executing query:', err)
     return { data: null, count: 0, error: err }
   }
 }

@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Users, Building2, Bell, Shield,
-  Activity, BadgeCheck, Clock, Layers, Server, Database, CheckCircle2,
+  Activity, BadgeCheck, Clock,
 } from 'lucide-react'
-import { adminApi, profilesApi, architectureApi } from '../../services/api'
+import { adminApi, profilesApi } from '../../services/api'
 import StatCard from '../../components/ui/StatCard'
 import { StatusBadge, ChannelBadge } from '../../components/ui/Badge'
 import { relativeTime } from '../../lib/format'
@@ -13,7 +13,6 @@ export default function AdminOverview() {
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
   const [recentUsers, setRecentUsers] = useState([])
-  const [archStatus, setArchStatus] = useState(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => { fetchAll() }, [])
@@ -21,17 +20,15 @@ export default function AdminOverview() {
   const fetchAll = async () => {
     setLoading(true)
     try {
-      const [statsData, logsData, usersData, archData] = await Promise.all([
+      const [statsData, logsData, usersData] = await Promise.all([
         adminApi.getStats().catch(() => null),
         adminApi.getNotificationLogs().catch(() => []),
         profilesApi.list().catch(() => []),
-        architectureApi.getStatus().catch(() => null),
       ])
 
       if (statsData) setStats(statsData)
       setRecentLogs((logsData || []).slice(0, 6))
       setRecentUsers((usersData || []).slice(0, 5))
-      if (archData) setArchStatus(archData)
     } catch (_) {}
     setLoading(false)
   }
@@ -47,7 +44,11 @@ export default function AdminOverview() {
     ? Math.round(((totalNotifs - failedNotifs) / totalNotifs) * 100)
     : null
 
-  const suspendedCount = stats ? Math.max(0, totalUsersCount - activeUsersCount) : '…'
+  const suspendedCount = stats
+    ? Number.isFinite(Number(stats.suspendedUsers))
+      ? Number(stats.suspendedUsers)
+      : Math.max(0, totalUsersCount - activeUsersCount)
+    : 'â€¦'
   const verifiedPercent = totalProps > 0 ? Math.round((verifiedProps / totalProps) * 100) : 0
 
   return (
@@ -59,29 +60,29 @@ export default function AdminOverview() {
 
       {/* Stat cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <StatCard label="Total Users"       value={stats?.totalUsers ?? '…'}
+        <StatCard label="Total Users"       value={stats?.totalUsers ?? 'â€¦'}
           sub={`${stats?.activeUsers ?? 0} active`}
           icon={Users} iconBg="bg-blue-50 dark:bg-blue-950/60" iconColor="text-blue-600 dark:text-blue-400"
           trend="up" trendValue={`+${stats?.newUsersThisWeek ?? 0} this week`}
           loading={loading} />
-        <StatCard label="Total Properties"  value={stats?.totalProperties ?? '…'}
+        <StatCard label="Total Properties"  value={stats?.totalProperties ?? 'â€¦'}
           sub={`${stats?.availableProperties ?? 0} available`}
           icon={Building2} iconBg="bg-emerald-50 dark:bg-emerald-950/60" iconColor="text-emerald-600 dark:text-emerald-400"
           loading={loading} />
-        <StatCard label="Verified Listings" value={stats?.verifiedProperties ?? '…'}
+        <StatCard label="Verified Listings" value={stats?.verifiedProperties ?? 'â€¦'}
           sub={stats ? `${verifiedPercent}% of all` : ''}
           icon={BadgeCheck} iconBg="bg-teal-50 dark:bg-teal-950/60" iconColor="text-teal-600 dark:text-teal-400"
           loading={loading} />
-        <StatCard label="Notifications Sent" value={stats?.totalNotifications ?? '…'}
+        <StatCard label="Notifications Sent" value={stats?.totalNotifications ?? 'â€¦'}
           sub={`${stats?.failedNotifications ?? 0} failed`}
           icon={Bell} iconBg="bg-orange-50 dark:bg-orange-950/60" iconColor="text-orange-600 dark:text-orange-400"
           trend={stats?.failedNotifications ? 'down' : 'neutral'}
           loading={loading} />
-        <StatCard label="Pending Viewings"   value={stats?.pendingViewingRequests ?? '…'}
+        <StatCard label="Pending Viewings"   value={stats?.pendingViewings ?? 'â€¦'}
           sub="awaiting owner response"
           icon={Clock} iconBg="bg-yellow-50 dark:bg-yellow-950/60" iconColor="text-yellow-600 dark:text-yellow-400"
           loading={loading} />
-        <StatCard label="Total Messages"     value={stats?.totalMessages ?? '…'}
+        <StatCard label="Total Messages"     value={stats?.totalMessages ?? 'â€¦'}
           sub="across all threads"
           icon={Activity} iconBg="bg-sky-50 dark:bg-sky-950/60" iconColor="text-sky-600 dark:text-sky-400"
           loading={loading} />
@@ -90,7 +91,7 @@ export default function AdminOverview() {
           icon={Shield} iconBg="bg-red-50 dark:bg-red-950/60" iconColor="text-red-600 dark:text-red-400"
           trend={(typeof suspendedCount === 'number' && suspendedCount > 0) ? 'down' : 'neutral'}
           loading={loading} />
-        <StatCard label="Delivery Rate"      value={deliveryRate != null ? `${deliveryRate}%` : '—'}
+        <StatCard label="Delivery Rate"      value={deliveryRate != null ? `${deliveryRate}%` : 'â€”'}
           sub="SMS & WhatsApp"
           icon={Activity} iconBg="bg-sky-50 dark:bg-sky-950/60" iconColor="text-sky-600 dark:text-sky-400"
           trend={deliveryRate != null && deliveryRate >= 90 ? 'up' : deliveryRate != null ? 'down' : 'neutral'}
@@ -184,75 +185,6 @@ export default function AdminOverview() {
               ))}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* 3-Tier Architecture Health Status */}
-      <div className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-100 dark:border-neutral-800 p-6 transition-colors">
-        <div className="flex items-center justify-between pb-4 border-b border-neutral-100 dark:border-neutral-800 mb-5 flex-wrap gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 rounded-lg flex items-center justify-center">
-              <Layers className="w-4 h-4" />
-            </div>
-            <div>
-              <h2 className="font-bold text-neutral-900 dark:text-white text-sm">3-Tier Architecture Health</h2>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400">Separation of Presentation, Logic, and Data Tiers</p>
-            </div>
-          </div>
-          <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/40">
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Active 3-Tier Mode
-          </span>
-          <Link
-            to="/admin/settings"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 transition"
-          >
-            <Database className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-            <span>Supabase Migration Center</span>
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="p-4 rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/40">
-            <div className="flex items-center gap-2 text-neutral-800 dark:text-neutral-200 font-semibold text-xs mb-1">
-              <div className="w-2 h-2 rounded-full bg-blue-600"></div>
-              Tier 1: Presentation Layer
-            </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">React 18 SPA + Vite</p>
-            <div className="text-xs text-neutral-600 dark:text-neutral-300 space-y-1">
-              <div>• Protocol: HTTP REST Client</div>
-              <div>• Base URL: <code className="bg-white dark:bg-neutral-800 px-1.5 py-0.5 rounded border border-neutral-200 dark:border-neutral-700 text-[11px]">/api</code></div>
-              <div>• Client: Centralized API Gateway</div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/40">
-            <div className="flex items-center gap-2 text-neutral-800 dark:text-neutral-200 font-semibold text-xs mb-1">
-              <div className="w-2 h-2 rounded-full bg-indigo-600"></div>
-              Tier 2: Business Logic Layer
-            </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">Node.js + Express Controller Service</p>
-            <div className="text-xs text-neutral-600 dark:text-neutral-300 space-y-1">
-              <div>• Architecture: Domain Controllers & Services</div>
-              <div>• Security: Auth & Role Validation Middleware</div>
-              <div>• Endpoints: 20+ API Route Handlers</div>
-            </div>
-          </div>
-
-          <div className="p-4 rounded-xl border border-neutral-100 dark:border-neutral-800 bg-neutral-50/50 dark:bg-neutral-800/40">
-            <div className="flex items-center gap-2 text-neutral-800 dark:text-neutral-200 font-semibold text-xs mb-1">
-              <div className="w-2 h-2 rounded-full bg-emerald-600"></div>
-              Tier 3: Persistence / Data Layer
-            </div>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
-              {archStatus?.tiers?.data?.provider || 'Supabase PostgreSQL / DataStore'}
-            </p>
-            <div className="text-xs text-neutral-600 dark:text-neutral-300 space-y-1">
-              <div>• Status: <span className="font-semibold text-emerald-600 dark:text-emerald-400">{archStatus?.tiers?.data?.status || 'Online'}</span></div>
-              <div>• Mode: {archStatus?.tiers?.data?.mode || 'Unified Repository'}</div>
-              <div>• Total Collections: 8 Entities</div>
-            </div>
-          </div>
         </div>
       </div>
     </div>

@@ -1,32 +1,19 @@
 import express from 'express'
 import path from 'path'
-import cors from 'cors'
 import dotenv from 'dotenv'
 import { createServer as createViteServer } from 'vite'
-import apiRouter from './server/routes'
-import { authMiddleware } from './server/middleware/authMiddleware'
-import { errorHandler } from './server/middleware/errorHandler'
+import { createApp } from './server/app'
 import { supabaseMigrationService } from './server/services/supabaseMigrationService'
+import { checkSupabaseReachability } from './server/db/supabaseClient'
 
 dotenv.config()
 
+const PORT = Number(process.env.PORT) || 3000
+
 async function startServer() {
-  const app = express()
-  const PORT = 3000
+  const app = createApp()
 
-  // 1. Core middleware
-  app.use(cors())
-  app.use(express.json({ limit: '15mb' }))
-  app.use(express.urlencoded({ extended: true, limit: '15mb' }))
-  app.use(authMiddleware)
-
-  // 2. Application Logic Tier Routes
-  app.use('/api', apiRouter)
-
-  // 3. Centralized error handling for Logic Tier
-  app.use(errorHandler)
-
-  // 4. Vite / Presentation Tier static server
+  // Vite / Presentation Tier static server
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: { middlewareMode: true },
@@ -42,25 +29,31 @@ async function startServer() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`[Tier 2: Business Logic Server] Running on http://0.0.0.0:${PORT}`)
-    console.log(`[3-Tier Architecture] Ready: Presentation Tier (React) -> Logic Tier (Express API) -> Data Tier (Supabase/DataStore)`)
+    console.log(`Running on http://0.0.0.0:${PORT}`)
 
     // Automatic Database Connection & Migration Sync
     supabaseMigrationService.getStatus().then(async (status) => {
       if (status.connected) {
-        console.log(`[Tier 3: Database] Connected to Supabase PostgreSQL at ${status.url}`)
+        console.log(`Connected to Supabase PostgreSQL at ${status.url}`)
         try {
           const res = await supabaseMigrationService.migrateAll()
-          console.log(`[Tier 3: Database] Auto-migration complete. Succeeded: ${res.totalSucceeded}/${res.totalAttempted} records.`)
+          console.log(`Auto-migration complete. Succeeded: ${res.totalSucceeded}/${res.totalAttempted} records.`)
         } catch (mErr) {
-          console.warn(`[Tier 3: Database] Migration sync notice:`, mErr)
+          console.warn(`Migration sync notice:`, mErr)
         }
       } else {
-        console.log(`[Tier 3: Database] Operating on persistent data store tier with full CRUD, real-world schemas, and seed records.`)
+        console.log(`Operating on persistent data store tier with full CRUD, real-world schemas, and seed records.`)
       }
     }).catch((err) => {
-      console.warn(`[Tier 3: Database] Startup status check notice:`, err)
+      console.warn(`Startup status check notice:`, err)
     })
+
+    // Track remote database availability so the data tier can use Supabase when reachable
+    checkSupabaseReachability().catch(() => {})
+    const reachabilityTimer = setInterval(() => {
+      checkSupabaseReachability().catch(() => {})
+    }, 5 * 60 * 1000)
+    reachabilityTimer.unref?.()
   })
 }
 

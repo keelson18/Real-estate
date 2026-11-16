@@ -52,8 +52,9 @@ export async function getPropertyById(req: AuthRequest, res: Response, next: Nex
 
 export async function createProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
-    const ownerId = req.user?.id || 'usr-owner-01'
-    const ownerEmail = req.user?.email || 'owner@xproperty.com'
+    // Ownership is always taken from the verified session, never from the payload
+    const ownerId = req.user!.id
+    const ownerEmail = req.user!.email
     const property = await propertyService.createProperty(ownerId, ownerEmail, req.body)
 
     res.status(201).json({ success: true, data: property, message: 'Property listing created successfully.' })
@@ -65,8 +66,8 @@ export async function createProperty(req: AuthRequest, res: Response, next: Next
 export async function updateProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const id = req.params.id as string
-    const userId = req.user?.id || 'usr-admin-01'
-    const userRole = req.user?.role || 'admin'
+    const userId = req.user!.id
+    const userRole = req.user!.role
 
     const property = await propertyService.updateProperty(id, userId, userRole, req.body)
     res.json({ success: true, data: property, message: 'Property updated successfully.' })
@@ -78,8 +79,8 @@ export async function updateProperty(req: AuthRequest, res: Response, next: Next
 export async function deleteProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const id = req.params.id as string
-    const userId = req.user?.id || 'usr-admin-01'
-    const userRole = req.user?.role || 'admin'
+    const userId = req.user!.id
+    const userRole = req.user!.role
 
     await propertyService.deleteProperty(id, userId, userRole)
     res.json({ success: true, message: 'Property deleted successfully.' })

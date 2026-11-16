@@ -4,10 +4,8 @@ import {
   AlertCircle, Clock, Star, MessageCircle, Eye, ChevronDown, Ban,
 } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
+import { adminApi } from '../../services/api'
 import { useToast } from '../../contexts/ToastContext'
-import { useAuth } from '../../contexts/AuthContext'
-import { writeAuditLog } from '../../lib/audit'
-import { AUDIT_ACTIONS } from '../../lib/constants'
 import { formatDate, formatDateTime, stringToHue } from '../../lib/format'
 import { RoleBadge, StatusBadge } from '../../components/ui/Badge'
 import ConfirmModal from '../../components/ConfirmModal'
@@ -43,7 +41,6 @@ function StarRow({ value }) {
 }
 
 export default function UserDetailModal({ user, onClose, onUpdated, onToggleActive }) {
-  const { profile: adminProfile } = useAuth()
   const { success, error: toastError } = useToast()
   const [tab, setTab] = useState('profile')
   const [reviews, setReviews] = useState([])
@@ -108,10 +105,8 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
     setSavingRole(true)
     let error = null
     try {
-      if (supabase) {
-        const res = await supabase.from('profiles').update({ role: newRole }).eq('id', user.id)
-        error = res.error
-      }
+      // Role changes are authorised and audited by the server logic tier
+      await adminApi.updateUserRole(user.id, newRole)
     } catch (err) {
       error = err
     }
@@ -119,14 +114,6 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
     setConfirmRole(false)
     if (error) { toastError(error.message || 'Failed to update role'); return }
     success(`Role updated to ${newRole}`)
-    if (adminProfile) {
-      writeAuditLog({
-        actorId: adminProfile.id, actorEmail: adminProfile.email,
-        action: AUDIT_ACTIONS.USER_ROLE_CHANGE,
-        targetType: 'user', targetId: user.id, targetLabel: user.name,
-        metadata: { from: user.role, to: newRole },
-      })
-    }
     onUpdated({ ...user, role: newRole })
   }
 

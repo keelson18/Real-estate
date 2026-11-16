@@ -232,6 +232,7 @@ export default function PropertyManagement() {
                       <Link
                         to={`/property/${p.id}`}
                         target="_blank"
+                        rel="noopener noreferrer"
                         title="View listing"
                         className="p-1.5 text-neutral-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-neutral-800 rounded-lg transition min-w-[32px] min-h-[32px] flex items-center justify-center"
                       >

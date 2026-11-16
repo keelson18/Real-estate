@@ -49,6 +49,25 @@ export function AuthProvider({ children }) {
         const savedToken = localStorage.getItem('xprop_token')
         if (savedUserStr && savedToken) {
           const parsedUser = JSON.parse(savedUserStr)
+
+          // Validate the cached credential with the server before trusting it
+          try {
+            const serverProfile = await authApi.getMe()
+            if (serverProfile) {
+              if (!isMounted) return
+              setUser(parsedUser)
+              setProfile(serverProfile)
+              return
+            }
+          } catch (err) {
+            if (err?.status === 401 || err?.status === 403) {
+              localStorage.removeItem('xprop_user')
+              localStorage.removeItem('xprop_token')
+              return
+            }
+            // Network failure: keep the cached session and retry later
+          }
+
           if (isMounted) {
             setUser(parsedUser)
             await fetchProfile(parsedUser.id)
@@ -61,6 +80,8 @@ export function AuthProvider({ children }) {
       try {
         const { data } = supabase.auth.onAuthStateChange((_event, session) => {
           if (!isMounted) return
+          initialised.current = true
+
           if (session?.user) {
             setUser(session.user)
             localStorage.setItem('xprop_user', JSON.stringify(session.user))
@@ -71,22 +92,19 @@ export function AuthProvider({ children }) {
               if (isMounted) setLoading(false)
             })
           } else {
-            // Check if local express token session exists before clearing
-            const localUser = localStorage.getItem('xprop_user')
-            if (!localUser) {
-              setUser(null)
-              setProfile(null)
-            }
-            if (isMounted) setLoading(false)
+            // No Supabase session: fall back to a cached server session before clearing state
+            restoreLocalSession().finally(() => {
+              if (isMounted) setLoading(false)
+            })
           }
-          initialised.current = true
         })
         authSubscription = data?.subscription
       } catch (_) {}
 
-      // Hydrate from existing Supabase session
+      // Hydrate from an existing Supabase session if the initial event has not fired
       supabase.auth.getSession().then(async ({ data: { session } }) => {
         if (!isMounted || initialised.current) return
+        initialised.current = true
         if (session?.user) {
           setUser(session.user)
           localStorage.setItem('xprop_user', JSON.stringify(session.user))
@@ -121,6 +139,16 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
+  // The API client clears stale credentials on 401; mirror that in React state
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null)
+      setProfile(null)
+    }
+    window.addEventListener('xprop:unauthorized', handleUnauthorized)
+    return () => window.removeEventListener('xprop:unauthorized', handleUnauthorized)
+  }, [])
+
   const signIn = async (email, password) => {
     let lastError = null
 
@@ -145,7 +173,7 @@ export function AuthProvider({ children }) {
       }
     }
 
-    // 2. Resilient Fallback to Express Application Tier Auth
+    // 2. Resilient fallback to server-side authentication
     try {
       const result = await authApi.login({ email, password })
       if (result?.success && result?.user) {
@@ -188,6 +216,7 @@ export function AuthProvider({ children }) {
         name,
         phone,
         role,
+        password,
         verificationToken,
       })
       if (regResult?.profile) {

@@ -39,9 +39,9 @@ class EmailService {
           secure: port === 465,
           auth: { user, pass },
         })
-        console.log(`[Tier 2: Email Service] SMTP Transport configured for host: ${host}:${port}`)
+        console.log(`SMTP Transport configured for host: ${host}:${port}`)
       } catch (err) {
-        console.error('[Tier 2: Email Service] Failed to initialize SMTP transport:', err)
+        console.error('Failed to initialize SMTP transport:', err)
       }
     }
 
@@ -61,9 +61,9 @@ class EmailService {
           pass: testAccount.pass,
         },
       })
-      console.log(`[Tier 2: Email Service] Live test email inbox initialized for: ${testAccount.user}`)
+      console.log(`Live test email inbox initialized for: ${testAccount.user}`)
     } catch (err) {
-      console.warn('[Tier 2: Email Service] Could not initialize Ethereal transport:', err)
+      console.warn('Could not initialize Ethereal transport:', err)
     }
     return this.etherealTransporter
   }
@@ -80,7 +80,7 @@ class EmailService {
     // 1. Try Resend API if API Key is configured
     if (resendApiKey) {
       try {
-        console.log(`[Tier 2: Email Service] Attempting dispatch via Resend API to: ${to}`)
+        console.log(`Attempting dispatch via Resend API to: ${to}`)
         const response = await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: {
@@ -98,18 +98,18 @@ class EmailService {
 
         const data = (await response.json()) as { id?: string; message?: string; name?: string }
         if (response.ok && data?.id) {
-          console.log(`[Tier 2: Email Service] Resend email dispatched successfully. ID: ${data.id}`)
+          console.log(`Resend email dispatched successfully. ID: ${data.id}`)
           return {
             success: true,
             provider: 'resend',
             messageId: data.id,
           }
         } else {
-          console.warn('[Tier 2: Email Service] Resend API error response:', data)
+          console.warn('Resend API error response:', data)
           // Fall back to SMTP or Ethereal
         }
       } catch (resendErr) {
-        console.error('[Tier 2: Email Service] Resend dispatch exception:', resendErr)
+        console.error('Resend dispatch exception:', resendErr)
       }
     }
 
@@ -117,7 +117,7 @@ class EmailService {
     const transporter = this.getSmtpTransporter()
     if (transporter) {
       try {
-        console.log(`[Tier 2: Email Service] Attempting dispatch via SMTP to: ${to}`)
+        console.log(`Attempting dispatch via SMTP to: ${to}`)
         const info = await transporter.sendMail({
           from,
           to,
@@ -126,14 +126,14 @@ class EmailService {
           text: text || html.replace(/<[^>]*>?/gm, ''),
         })
 
-        console.log(`[Tier 2: Email Service] SMTP email dispatched successfully. ID: ${info.messageId}`)
+        console.log(`SMTP email dispatched successfully. ID: ${info.messageId}`)
         return {
           success: true,
           provider: 'smtp',
           messageId: info.messageId,
         }
       } catch (smtpErr) {
-        console.error('[Tier 2: Email Service] SMTP dispatch exception:', smtpErr)
+        console.error('SMTP dispatch exception:', smtpErr)
       }
     }
 
@@ -141,7 +141,7 @@ class EmailService {
     try {
       const etherealTransporter = await this.getEtherealTransporter()
       if (etherealTransporter) {
-        console.log(`[Tier 2: Email Service] Dispatching real email to Ethereal live test inbox for: ${to}`)
+        console.log(`Dispatching real email to Ethereal live test inbox for: ${to}`)
         const info = await etherealTransporter.sendMail({
           from: 'XProperty Security <verify@xproperty.com>',
           to,
@@ -150,7 +150,7 @@ class EmailService {
           text: text || html.replace(/<[^>]*>?/gm, ''),
         })
         const previewUrl = nodemailer.getTestMessageUrl(info) || undefined
-        console.log(`[Tier 2: Email Service] Email received in test inbox! View at: ${previewUrl}`)
+        console.log(`Email received in test inbox! View at: ${previewUrl}`)
         return {
           success: true,
           provider: 'ethereal',
@@ -159,11 +159,11 @@ class EmailService {
         }
       }
     } catch (etherealErr) {
-      console.warn('[Tier 2: Email Service] Ethereal dispatch exception:', etherealErr)
+      console.warn('Ethereal dispatch exception:', etherealErr)
     }
 
     // 4. Fallback: Log simulation in preview environment
-    console.log(`[Tier 2: Email Service] Simulating email dispatch to ${to}.`)
+    console.log(`Simulating email dispatch to ${to}.`)
     return {
       success: true,
       provider: 'simulated',

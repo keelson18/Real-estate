@@ -263,9 +263,9 @@ export const initialAuditLogs: AuditLog[] = [
     actor_email: 'admin@xproperty.com',
     action: 'SYSTEM_BOOTSTRAP',
     target_type: 'platform',
-    target_id: '3-tier-core',
-    target_label: '3-Tier Architecture Logic Service Initialized',
-    metadata: { version: '2.0.0', architecture: '3-Tier' },
+    target_id: 'application-core',
+    target_label: 'Application service initialized',
+    metadata: { version: '2.0.0' },
     created_at: new Date().toISOString(),
   },
   {

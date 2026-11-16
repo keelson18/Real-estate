@@ -125,7 +125,7 @@ export default function PropertyGrid({
         return
       }
 
-      // 2. Seamless resilient fallback to Express API Tier (which connects to Supabase or DataStore)
+      // 2. Seamless resilient fallback to the API (which uses Supabase or the local store)
       const apiResult = await propertiesApi.list({
         status: activeFilters.status || 'available',
         transaction: activeFilters.transactionType || undefined,
@@ -141,7 +141,7 @@ export default function PropertyGrid({
       const finalData = limit ? apiResult?.slice(0, limit) : apiResult
       setProperties(finalData || [])
     } catch (err) {
-      console.error('[PropertyGrid] Failed to fetch property listings:', err)
+      console.error('Failed to fetch property listings:', err)
       setError(err.message || 'Unable to retrieve property data from backend database.')
       toastError(err.message || 'Error loading properties')
     } finally {

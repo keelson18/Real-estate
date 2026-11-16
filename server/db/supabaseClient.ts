@@ -26,9 +26,9 @@ export function getRawSupabaseClient(): SupabaseClient | null {
           autoRefreshToken: false,
         },
       })
-      console.log('[Tier 3: Data Layer] Initialized Supabase client instance for:', supabaseUrl)
+      console.log('Supabase client initialized for:', supabaseUrl)
     } catch (err) {
-      console.warn('[Tier 3: Data Layer] Supabase client initialization notice:', err)
+      console.warn('Supabase client initialization notice:', err)
     }
   }
 
@@ -67,7 +67,7 @@ export async function checkSupabaseReachability(): Promise<boolean> {
       clearTimeout(timeoutId)
       supabaseOnline = res.status < 500
       if (supabaseOnline) {
-        console.log('[Tier 3: Data Layer] Remote Supabase database is ONLINE & REACHABLE')
+        console.log('Supabase database is reachable')
       }
     } catch (_) {
       supabaseOnline = false

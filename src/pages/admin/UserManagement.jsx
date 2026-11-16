@@ -41,6 +41,8 @@ export default function UserManagement() {
       }
       if (filters.status === 'active') filtered = filtered.filter(u => u.is_active !== false)
       if (filters.status === 'suspended') filtered = filtered.filter(u => u.is_active === false)
+      if (filters.verified === 'full') filtered = filtered.filter(u => Boolean(u.email_verified ?? u.is_verified))
+      if (filters.verified === 'partial') filtered = filtered.filter(u => !Boolean(u.email_verified ?? u.is_verified))
 
       setUsers(filtered)
       setTotal(filtered.length)
@@ -181,7 +183,7 @@ export default function UserManagement() {
                   </td>
                 </tr>
               ) : users.map(u => {
-                const fullyVerified = u.email_verified && u.phone_verified && u.id_verified
+                const fullyVerified = Boolean(u.email_verified ?? u.is_verified)
                 return (
                   <tr key={u.id} className="hover:bg-neutral-50/60 dark:hover:bg-neutral-800/40 transition-colors group">
                     <td className="pl-5 py-3.5">

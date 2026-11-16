@@ -97,7 +97,7 @@ export default function Explore({ defaultTransaction }) {
       })
       setProperties(data || [])
     } catch (err) {
-      console.error('[Explore] Fetch error:', err)
+      console.error('Fetch error:', err)
       setFetchError(err.message || 'Unable to retrieve listings from server')
       toastError(err.message || 'Failed to fetch properties')
     } finally {

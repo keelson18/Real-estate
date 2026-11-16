@@ -19,11 +19,8 @@ export default function ReviewModal({ seller, propertyTitle, onClose, onSubmitte
 
     try {
       await reviewsApi.submit({
-        reviewee_id:    seller.id,
-        reviewer_id:    profile.id,
-        reviewer_name:  profile.name,
-        reviewer_email: profile.email,
-        reviewer_phone: profile.phone,
+        seller_id:   seller.id,
+        property_id: undefined,
         rating,
         comment: comment.trim(),
       })
