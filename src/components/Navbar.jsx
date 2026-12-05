@@ -1,239 +1,156 @@
 import { useState } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { Home, Heart, MessageCircle, LayoutDashboard, LogOut, Menu, X, Shield, UserCog } from 'lucide-react'
+import {
+  AppBar, Avatar, Box, Button, Container, Divider, Drawer, IconButton,
+  List, ListItemButton, ListItemText, Menu, MenuItem, Toolbar, Typography,
+} from '@mui/material'
+import { Heart, Home, LayoutDashboard, LogOut, Menu as MenuIcon, MessageCircle, Shield, UserCog, X } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
 import ThemeToggle from './ThemeToggle'
+
+const navLinks = [
+  { to: '/', label: 'Home' },
+  { to: '/explore', label: 'Explore' },
+  { to: '/buy', label: 'Buy' },
+  { to: '/rent', label: 'Rent' },
+]
 
 export default function Navbar() {
   const { user, profile, signOut } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [profileOpen, setProfileOpen] = useState(false)
+  const [profileAnchor, setProfileAnchor] = useState(null)
 
+  const closeMobile = () => setMobileOpen(false)
   const handleSignOut = async () => {
-    setProfileOpen(false)
+    setProfileAnchor(null)
+    closeMobile()
     await signOut()
     navigate('/')
   }
 
-  const isActive = (path) =>
-    location.pathname === path
-      ? 'text-blue-600 dark:text-blue-400 font-semibold'
-      : 'text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white'
+  const linkButton = (to, label) => (
+    <Button
+      key={to}
+      component={Link}
+      to={to}
+      color={location.pathname === to ? 'primary' : 'inherit'}
+      sx={{ px: 1.5, minWidth: 0, fontWeight: location.pathname === to ? 700 : 500 }}
+    >
+      {label}
+    </Button>
+  )
 
-  const navLinks = [
-    { to: '/', label: 'Home' },
-    { to: '/explore', label: 'Explore' },
-    { to: '/buy', label: 'Buy' },
-    { to: '/rent', label: 'Rent' },
-  ]
+  const accountLinks = user ? (
+    <>
+      <Button component={Link} to="/favorites" color="inherit" startIcon={<Heart size={17} />}>Favorites</Button>
+      <Button component={Link} to="/messages" color="inherit" startIcon={<MessageCircle size={17} />}>Messages</Button>
+      {profile?.role === 'admin' && (
+        <Button component={Link} to="/admin" color="inherit" startIcon={<Shield size={17} />}>Admin</Button>
+      )}
+      <Button component={Link} to="/dashboard" color="inherit" startIcon={<LayoutDashboard size={17} />}>Dashboard</Button>
+      <IconButton
+        aria-label="Open account menu"
+        onClick={(event) => setProfileAnchor(event.currentTarget)}
+        sx={{ ml: 0.5, p: 0.5 }}
+      >
+        <Avatar sx={{ width: 36, height: 36, bgcolor: 'primary.main', fontWeight: 700 }}>
+          {profile?.name?.charAt(0).toUpperCase() || 'U'}
+        </Avatar>
+      </IconButton>
+      <Menu
+        anchorEl={profileAnchor}
+        open={Boolean(profileAnchor)}
+        onClose={() => setProfileAnchor(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Box sx={{ px: 2, py: 1, maxWidth: 240 }}>
+          <Typography variant="subtitle2" noWrap>{profile?.name || user.email}</Typography>
+          <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{profile?.role || 'User'}</Typography>
+        </Box>
+        <Divider />
+        <MenuItem component={Link} to="/profile" onClick={() => setProfileAnchor(null)}>
+          <UserCog size={17} style={{ marginRight: 12 }} /> Profile settings
+        </MenuItem>
+        <MenuItem onClick={handleSignOut} sx={{ color: 'error.main' }}>
+          <LogOut size={17} style={{ marginRight: 12 }} /> Sign out
+        </MenuItem>
+      </Menu>
+    </>
+  ) : (
+    <>
+      <Button component={Link} to="/login" color="inherit">Sign in</Button>
+      <Button component={Link} to="/register" variant="contained" disableElevation sx={{ px: 2.25 }}>Get started</Button>
+    </>
+  )
 
   return (
-    <nav className="bg-white dark:bg-neutral-900 border-b border-neutral-100 dark:border-neutral-800 sticky top-0 z-50 shadow-sm transition-colors duration-200">
-      <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-        <div className="flex items-center justify-between h-16">
-          <Link to="/" className="flex items-center gap-2.5 shrink-0">
-            <div className="w-9 h-9 bg-blue-600 rounded-xl flex items-center justify-center shadow-sm">
-              <Home className="w-5 h-5 text-white" />
-            </div>
-            <span className="text-xl font-bold text-neutral-900 dark:text-white">XProperty</span>
-          </Link>
+    <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider', zIndex: (theme) => theme.zIndex.drawer + 1 }}>
+      <Container maxWidth="xl" disableGutters sx={{ px: { xs: 2, sm: 3, lg: 4 } }}>
+        <Toolbar disableGutters sx={{ minHeight: { xs: 64, md: 72 }, gap: 2 }}>
+          <Box component={Link} to="/" sx={{ display: 'flex', alignItems: 'center', gap: 1.25, color: 'text.primary', textDecoration: 'none', flexShrink: 0 }}>
+            <Box sx={{ width: 38, height: 38, bgcolor: 'primary.main', color: 'primary.contrastText', borderRadius: 2.5, display: 'grid', placeItems: 'center' }}>
+              <Home size={21} />
+            </Box>
+            <Typography variant="h6" sx={{ fontWeight: 800, letterSpacing: '-0.04em' }}>XProperty</Typography>
+          </Box>
 
-          <div className="hidden md:flex items-center gap-6">
-            {navLinks.map(({ to, label }) => (
-              <Link key={to} to={to} className={`text-sm transition ${isActive(to)}`}>
-                {label}
-              </Link>
-            ))}
-          </div>
+          <Box component="nav" aria-label="Main navigation" sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', ml: 3, gap: 0.5 }}>
+            {navLinks.map(({ to, label }) => linkButton(to, label))}
+          </Box>
 
-          <div className="hidden md:flex items-center gap-3">
-            {/* Theme Toggle Button */}
+          <Box sx={{ flexGrow: 1 }} />
+          <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', gap: 0.5 }}>
             <ThemeToggle showMenu />
-
-            {user ? (
-              <>
-                <Link to="/favorites" className={`flex items-center gap-1.5 text-sm transition ${isActive('/favorites')}`}>
-                  <Heart className="w-4 h-4" />
-                  Favorites
-                </Link>
-                <Link to="/messages" className={`flex items-center gap-1.5 text-sm transition ${isActive('/messages')}`}>
-                  <MessageCircle className="w-4 h-4" />
-                  Messages
-                </Link>
-                {profile?.role === 'admin' && (
-                  <Link to="/admin" className={`flex items-center gap-1.5 text-sm transition ${isActive('/admin')}`}>
-                    <Shield className="w-4 h-4" />
-                    Admin
-                  </Link>
-                )}
-                <Link to="/dashboard" className={`flex items-center gap-1.5 text-sm transition ${isActive('/dashboard')}`}>
-                  <LayoutDashboard className="w-4 h-4" />
-                  Dashboard
-                </Link>
-
-                {/* Profile dropdown */}
-                <div className="relative">
-                  <button
-                    onClick={() => setProfileOpen(o => !o)}
-                    className="w-9 h-9 bg-blue-600 rounded-full flex items-center justify-center text-white text-sm font-bold hover:bg-blue-700 transition"
-                  >
-                    {profile?.name?.charAt(0).toUpperCase() ?? 'U'}
-                  </button>
-                  {profileOpen && (
-                    <>
-                      <div className="fixed inset-0 z-10" onClick={() => setProfileOpen(false)} />
-                      <div className="absolute right-0 top-11 z-20 bg-white dark:bg-neutral-900 border border-neutral-100 dark:border-neutral-800 rounded-2xl shadow-xl w-52 py-2 overflow-hidden">
-                        <div className="px-4 py-2 border-b border-neutral-100 dark:border-neutral-800 mb-1">
-                          <p className="text-sm font-semibold text-neutral-900 dark:text-white truncate">{profile?.name}</p>
-                          <p className="text-xs text-neutral-400 dark:text-neutral-500 truncate capitalize">{profile?.role}</p>
-                        </div>
-                        <Link
-                          to="/profile"
-                          onClick={() => setProfileOpen(false)}
-                          className="flex items-center gap-2.5 px-4 py-2 text-sm text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition"
-                        >
-                          <UserCog className="w-4 h-4" />
-                          Profile Settings
-                        </Link>
-                        <button
-                          onClick={handleSignOut}
-                          className="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition"
-                        >
-                          <LogOut className="w-4 h-4" />
-                          Sign Out
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </>
-            ) : (
-              <>
-                <Link to="/login" className="text-sm text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white transition">
-                  Sign In
-                </Link>
-                <Link
-                  to="/register"
-                  className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition shadow-sm"
-                >
-                  Get Started
-                </Link>
-              </>
-            )}
-          </div>
-
-          <div className="flex md:hidden items-center gap-2">
+            {accountLinks}
+          </Box>
+          <Box sx={{ display: { xs: 'flex', md: 'none' }, alignItems: 'center', gap: 0.5 }}>
             <ThemeToggle />
-            <button
-              className="p-2.5 text-neutral-600 dark:text-neutral-300 hover:text-neutral-900 dark:hover:text-white rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-800 transition touch-manipulation min-w-[44px] min-h-[44px] flex items-center justify-center"
-              onClick={() => setMobileOpen(!mobileOpen)}
-              aria-label="Toggle navigation menu"
-            >
-              {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
-        </div>
-      </div>
+            <IconButton aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'} onClick={() => setMobileOpen((open) => !open)}>
+              {mobileOpen ? <X size={22} /> : <MenuIcon size={22} />}
+            </IconButton>
+          </Box>
+        </Toolbar>
+      </Container>
 
-      {mobileOpen && (
-        <div className="md:hidden border-t border-neutral-100 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 py-4 space-y-1 shadow-lg animate-in fade-in slide-in-from-top-2 duration-200">
-          {navLinks.map(({ to, label }) => (
-            <Link
-              key={to}
-              to={to}
-              onClick={() => setMobileOpen(false)}
-              className={`flex items-center px-3 py-2.5 rounded-xl text-sm font-medium transition min-h-[44px] ${
-                location.pathname === to
-                  ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 font-semibold'
-                  : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800'
-              }`}
-            >
-              {label}
-            </Link>
-          ))}
+      <Drawer anchor="right" open={mobileOpen} onClose={closeMobile} sx={{ display: { md: 'none' } }}>
+        <Box sx={{ width: 'min(88vw, 340px)', pt: 2 }} role="presentation">
+          <Box sx={{ px: 2, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <Typography variant="subtitle1" fontWeight={700}>Menu</Typography>
+            <IconButton aria-label="Close navigation menu" onClick={closeMobile}><X size={20} /></IconButton>
+          </Box>
+          <Divider />
+          <List sx={{ px: 1, py: 1 }}>
+            {navLinks.map(({ to, label }) => (
+              <ListItemButton key={to} component={Link} to={to} selected={location.pathname === to} onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}>
+                <ListItemText primary={label} primaryTypographyProps={{ fontWeight: location.pathname === to ? 700 : 500 }} />
+              </ListItemButton>
+            ))}
+          </List>
+          <Divider />
           {user ? (
-            <div className="border-t border-neutral-100 dark:border-neutral-800 pt-3 mt-3 space-y-1">
-              <div className="px-3 py-2 bg-neutral-50 dark:bg-neutral-800/60 rounded-xl mb-2 flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                  {profile?.name?.charAt(0).toUpperCase() ?? 'U'}
-                </div>
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-neutral-900 dark:text-white truncate">{profile?.name}</p>
-                  <p className="text-xs text-neutral-500 dark:text-neutral-400 capitalize">{profile?.role || 'User'}</p>
-                </div>
-              </div>
-              <Link
-                to="/favorites"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-              >
-                <Heart className="w-4 h-4 text-rose-500" />
-                Favorites
-              </Link>
-              <Link
-                to="/messages"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-              >
-                <MessageCircle className="w-4 h-4 text-blue-500" />
-                Messages
-              </Link>
-              {profile?.role === 'admin' && (
-                <Link
-                  to="/admin"
-                  onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-                >
-                  <Shield className="w-4 h-4 text-purple-500" />
-                  Admin Panel
-                </Link>
-              )}
-              <Link
-                to="/dashboard"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-              >
-                <LayoutDashboard className="w-4 h-4 text-amber-500" />
-                Dashboard
-              </Link>
-              <Link
-                to="/profile"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-              >
-                <UserCog className="w-4 h-4 text-neutral-500" />
-                Profile Settings
-              </Link>
-              <button
-                onClick={handleSignOut}
-                className="flex items-center gap-2.5 w-full px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition min-h-[44px] text-left"
-              >
-                <LogOut className="w-4 h-4" />
-                Sign Out
-              </button>
-            </div>
+            <List sx={{ px: 1, py: 1 }}>
+              <Box sx={{ px: 1.5, py: 1.5 }}>
+                <Typography variant="subtitle2" noWrap>{profile?.name || user.email}</Typography>
+                <Typography variant="caption" color="text.secondary" sx={{ textTransform: 'capitalize' }}>{profile?.role || 'User'}</Typography>
+              </Box>
+              <ListItemButton component={Link} to="/favorites" onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}><Heart size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Favorites" /></ListItemButton>
+              <ListItemButton component={Link} to="/messages" onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}><MessageCircle size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Messages" /></ListItemButton>
+              {profile?.role === 'admin' && <ListItemButton component={Link} to="/admin" onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}><Shield size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Admin" /></ListItemButton>}
+              <ListItemButton component={Link} to="/dashboard" onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}><LayoutDashboard size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Dashboard" /></ListItemButton>
+              <ListItemButton component={Link} to="/profile" onClick={closeMobile} sx={{ borderRadius: 2, minHeight: 48 }}><UserCog size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Profile settings" /></ListItemButton>
+              <ListItemButton onClick={handleSignOut} sx={{ borderRadius: 2, minHeight: 48, color: 'error.main' }}><LogOut size={18} /><ListItemText sx={{ ml: 1.5 }} primary="Sign out" /></ListItemButton>
+            </List>
           ) : (
-            <div className="border-t border-neutral-100 dark:border-neutral-800 pt-3 mt-3 space-y-2">
-              <Link
-                to="/login"
-                onClick={() => setMobileOpen(false)}
-                className="block text-center w-full px-3 py-2.5 rounded-xl text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition min-h-[44px]"
-              >
-                Sign In
-              </Link>
-              <Link
-                to="/register"
-                onClick={() => setMobileOpen(false)}
-                className="block text-center w-full bg-blue-600 hover:bg-blue-700 text-white px-3 py-2.5 rounded-xl text-sm font-semibold transition shadow-sm min-h-[44px]"
-              >
-                Get Started
-              </Link>
-            </div>
+            <Box sx={{ px: 2, py: 2, display: 'grid', gap: 1.25 }}>
+              <Button component={Link} to="/login" variant="outlined" onClick={closeMobile}>Sign in</Button>
+              <Button component={Link} to="/register" variant="contained" onClick={closeMobile}>Get started</Button>
+            </Box>
           )}
-        </div>
-      )}
-    </nav>
+        </Box>
+      </Drawer>
+    </AppBar>
   )
 }

@@ -1,0 +1,10 @@
+# Supabase CLI project metadata only. This project does not define local services
+# or local Postgres ports; use the explicit remote migration scripts in package.json.
+project_id = "Real-estate"
+
+[db.migrations]
+enabled = true
+
+[db.seed]
+enabled = false
+sql_paths = []

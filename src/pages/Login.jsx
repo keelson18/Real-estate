@@ -13,7 +13,6 @@ import {
   Star, 
   ArrowRight,
   CheckCircle2,
-  Zap,
   ArrowLeft
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
@@ -50,13 +49,6 @@ export default function Login() {
     }
   }
 
-  const handleQuickDemo = (demoEmail, demoPass) => {
-    setEmail(demoEmail)
-    setPassword(demoPass)
-    setError('')
-    setSuccessMsg('')
-  }
-
   return (
     <div className="min-h-screen bg-neutral-950 text-neutral-100 flex flex-col justify-between relative overflow-hidden selection:bg-blue-500 selection:text-white">
       {/* Ambient background glows */}
@@ -76,9 +68,6 @@ export default function Login() {
           <div className="flex flex-col">
             <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
               XProperty
-              <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                PRO
-              </span>
             </span>
             <span className="text-xs text-neutral-400">Real Estate Marketplace</span>
           </div>
@@ -287,43 +276,6 @@ export default function Login() {
                 </button>
               </form>
 
-              {/* Quick Demo Autofill helper bar for testing convenience */}
-              <div className="mt-6 pt-5 border-t border-neutral-800/80">
-                <div className="flex items-center justify-between text-xs text-neutral-400 mb-2.5">
-                  <span className="flex items-center gap-1 font-medium text-neutral-300">
-                    <Zap className="w-3.5 h-3.5 text-amber-400" />
-                    Demo Accounts
-                  </span>
-                  <span className="text-[11px] text-neutral-400">Click to fill & sign in</span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemo('buyer@demo.com', 'password123')}
-                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
-                  >
-                    <span className="font-semibold text-white">Buyer</span>
-                    <span className="text-[10px] text-blue-400">Demo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemo('owner@demo.com', 'password123')}
-                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
-                  >
-                    <span className="font-semibold text-white">Owner</span>
-                    <span className="text-[10px] text-emerald-400">Demo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickDemo('admin@xproperty.com', 'password123')}
-                    className="px-2 py-1.5 text-xs font-medium bg-neutral-800/60 hover:bg-neutral-800 border border-neutral-700/60 hover:border-neutral-600 text-neutral-300 rounded-lg text-center transition flex flex-col items-center justify-center group"
-                  >
-                    <span className="font-semibold text-white">Admin</span>
-                    <span className="text-[10px] text-purple-400">Demo</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Footer switch */}
               <div className="mt-6 text-center text-xs text-neutral-400">
                 New to XProperty?{' '}
@@ -335,12 +287,6 @@ export default function Login() {
                 </Link>
               </div>
 
-            </div>
-
-            {/* Bottom Security Note */}
-            <div className="flex items-center justify-center gap-2 mt-4 text-[11px] text-neutral-400">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
-              <span>Protected by 256-bit SSL encryption and strict session security</span>
             </div>
           </div>
 

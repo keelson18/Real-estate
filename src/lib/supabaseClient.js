@@ -136,7 +136,7 @@ export async function fetchPropertiesFromDb(filters = {}) {
   try {
     let query = supabase
       .from('properties')
-      .select('*, profiles:owner_id(id, name, email, role, avg_rating, review_count, avatar_url)', { count: 'exact' })
+      .select('*, profiles:profiles!properties_owner_id_profiles_fkey(id, name, email, role, avg_rating, review_count, avatar_url)', { count: 'exact' })
 
     if (filters.status) {
       query = query.eq('status', filters.status)
@@ -212,7 +212,7 @@ export async function fetchPropertyByIdFromDb(id) {
   try {
     const { data, error } = await supabase
       .from('properties')
-      .select('*, profiles:owner_id(id, name, email, role, avg_rating, review_count, avatar_url, phone)')
+      .select('*, profiles:profiles!properties_owner_id_profiles_fkey(id, name, email, role, avg_rating, review_count, avatar_url, phone)')
       .eq('id', id)
       .single()
 
@@ -236,7 +236,7 @@ export async function fetchFavoritesFromDb(userId) {
   try {
     const { data, error } = await supabase
       .from('favorites')
-      .select('*, properties(*, profiles:owner_id(id, name, avg_rating, review_count))')
+      .select('*, properties(*, profiles:profiles!properties_owner_id_profiles_fkey(id, name, avg_rating, review_count))')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
 

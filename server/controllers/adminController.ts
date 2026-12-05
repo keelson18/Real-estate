@@ -106,11 +106,3 @@ export async function getSupabaseStatus(req: AuthRequest, res: Response, next: N
   }
 }
 
-export async function migrateSupabaseData(req: AuthRequest, res: Response, next: NextFunction) {
-  try {
-    const result = await supabaseMigrationService.migrateAll()
-    res.json({ success: true, data: result, message: 'Supabase data migration executed' })
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message || 'Migration failed' })
-  }
-}

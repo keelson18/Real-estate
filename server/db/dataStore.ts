@@ -1,13 +1,5 @@
 import { getSupabaseClient } from './supabaseClient'
 import {
-  initialProfiles,
-  initialProperties,
-  initialReviews,
-  initialPlatformSettings,
-  initialNotificationLogs,
-  initialAuditLogs,
-} from './seedData'
-import {
   Property,
   UserProfile,
   ViewingRequest,
@@ -17,17 +9,14 @@ import {
   NotificationLog,
   AuditLog,
   PlatformSetting,
-  EmailOtpRecord,
 } from '../types'
 import { hashPassword, verifyPasswordHash } from '../utils/password'
-import { DEMO_ACCOUNTS, DEMO_ACCOUNT_PASSWORD } from './demoAccounts'
 
 /**
  * Data store layer
  * 
- * Provides unified, resilient data access operations. If remote Supabase is connected,
- * queries and mutations target the Supabase PostgreSQL database. Otherwise, uses an
- * in-memory state repository with pre-seeded real-world demo data.
+ * Application data is persisted in Supabase. The in-memory maps below are an isolated
+ * test adapter populated only by tests; production operations require the remote client.
  */
 class DataStore {
   private profiles: Map<string, UserProfile> = new Map()
@@ -39,38 +28,54 @@ class DataStore {
   private notificationLogs: Map<string, NotificationLog> = new Map()
   private auditLogs: AuditLog[] = []
   private platformSettings: Map<string, PlatformSetting> = new Map()
-  private otpRecords: Map<string, EmailOtpRecord> = new Map()
   private passwords: Map<string, string> = new Map()
+  private testFixturesSeeded = false
 
-  constructor() {
-    this.seedDefaults()
+  constructor() {}
+
+  prepareTestFixtures(fixtures: {
+    initialProfiles: UserProfile[]
+    initialProperties: Property[]
+    initialReviews: Review[]
+    initialPlatformSettings: PlatformSetting[]
+    initialNotificationLogs: NotificationLog[]
+    initialAuditLogs: AuditLog[]
+  }) {
+    if (process.env.NODE_ENV === 'test' && !this.testFixturesSeeded) {
+      this.testFixturesSeeded = true
+      this.seedDefaults(fixtures)
+      const testProfiles: UserProfile[] = [
+        { id: 'usr-buyer-test', name: 'Test Buyer', email: 'buyer@test.xproperty.local', phone: '', role: 'buyer', is_active: true, created_at: new Date().toISOString() },
+        { id: 'usr-owner-test', name: 'Test Owner', email: 'owner@test.xproperty.local', phone: '', role: 'owner', is_active: true, created_at: new Date().toISOString() },
+      ]
+      for (const profile of testProfiles) {
+        this.profiles.set(profile.id, profile)
+        const passwordHash = hashPassword('password123')
+        this.passwords.set(profile.email, passwordHash)
+        this.passwords.set(profile.id, passwordHash)
+      }
+    }
   }
 
-  private seedDefaults() {
-    initialProfiles.forEach((p) => {
+  private seedDefaults(fixtures: Parameters<DataStore['prepareTestFixtures']>[0]) {
+    fixtures.initialProfiles.forEach((p) => {
       this.profiles.set(p.id, { ...p })
       const seededHash = hashPassword('password123')
       this.passwords.set(p.email.toLowerCase(), seededHash)
       this.passwords.set(p.id, seededHash)
     })
 
-    // Demo personas shown on the sign-in screen share the documented demo password
-    Object.entries(DEMO_ACCOUNTS).forEach(([email, account]) => {
-      const demoHash = hashPassword(DEMO_ACCOUNT_PASSWORD)
-      this.passwords.set(email, demoHash)
-      this.passwords.set(account.id, demoHash)
-    })
-    initialProperties.forEach((p) => {
+    fixtures.initialProperties.forEach((p) => {
       const owner = this.profiles.get(p.owner_id)
       this.properties.set(p.id, {
         ...p,
         profiles: owner ? { ...owner, avg_rating: 4.9, review_count: 5 } : undefined,
       })
     })
-    initialReviews.forEach((r) => this.reviews.set(r.id, { ...r }))
-    initialPlatformSettings.forEach((s) => this.platformSettings.set(s.key, { ...s }))
-    initialNotificationLogs.forEach((n) => this.notificationLogs.set(n.id, { ...n }))
-    this.auditLogs = [...initialAuditLogs]
+    fixtures.initialReviews.forEach((r) => this.reviews.set(r.id, { ...r }))
+    fixtures.initialPlatformSettings.forEach((s) => this.platformSettings.set(s.key, { ...s }))
+    fixtures.initialNotificationLogs.forEach((n) => this.notificationLogs.set(n.id, { ...n }))
+    this.auditLogs = [...fixtures.initialAuditLogs]
   }
 
   // --- PROFILES ---
@@ -79,13 +84,23 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('profiles').select('*').eq('id', userId).maybeSingle()
-        if (!error && data) return data as UserProfile
-      } catch (_) {}
+        if (error) throw error
+        return data as UserProfile | null
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return this.profiles.get(userId) || null
   }
 
   async upsertProfile(profile: Partial<UserProfile> & { id: string }): Promise<UserProfile> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.from('profiles').upsert(profile).select().single()
+      if (error) throw error
+      return data as UserProfile
+    }
+
     const existing = this.profiles.get(profile.id) || {
       id: profile.id,
       name: profile.name || 'User',
@@ -112,8 +127,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('profiles').select('*').order('created_at', { ascending: false })
-        if (!error && data && data.length > 0) return data as UserProfile[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as UserProfile[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return Array.from(this.profiles.values())
   }
@@ -148,10 +166,11 @@ class DataStore {
         else query = query.order('created_at', { ascending: false })
 
         const { data, error } = await query
-        if (!error && data && data.length > 0) {
-          return data as Property[]
-        }
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as Property[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     let items = Array.from(this.properties.values())
@@ -210,8 +229,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('properties').select('*, profiles(*)').eq('id', id).maybeSingle()
-        if (!error && data) return data as Property
-      } catch (_) {}
+        if (error) throw error
+        return data as Property | null
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     const prop = this.properties.get(id)
@@ -225,6 +247,14 @@ class DataStore {
   }
 
   async createProperty(property: Omit<Property, 'id' | 'created_at'>): Promise<Property> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { profiles: _profiles, views_count: _viewsCount, ...payload } = property as Property
+      const { data, error } = await serverClient.from('properties').insert(payload).select('*, profiles(*)').single()
+      if (error) throw error
+      return data as Property
+    }
+
     const newProperty: Property = {
       ...property,
       id: `prop-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
@@ -247,6 +277,14 @@ class DataStore {
   }
 
   async updateProperty(id: string, updates: Partial<Property>): Promise<Property | null> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, owner_id: _ownerId, created_at: _createdAt, profiles: _profiles, ...safeUpdates } = updates
+      const { data, error } = await serverClient.from('properties').update(safeUpdates).eq('id', id).select('*, profiles(*)').maybeSingle()
+      if (error) throw error
+      return data as Property | null
+    }
+
     const existing = this.properties.get(id)
     if (!existing) return null
 
@@ -264,6 +302,13 @@ class DataStore {
   }
 
   async deleteProperty(id: string): Promise<boolean> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.from('properties').delete().eq('id', id).select('id')
+      if (error) throw error
+      return Boolean(data?.length)
+    }
+
     const existed = this.properties.delete(id)
     const client = getSupabaseClient()
     if (client) {
@@ -275,6 +320,13 @@ class DataStore {
   }
 
   async incrementPropertyViews(id: string): Promise<number> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.rpc('increment_property_views', { property_id: id })
+      if (error) throw error
+      return Number(data || 0)
+    }
+
     const prop = this.properties.get(id)
     if (!prop) return 0
     prop.views_count = (prop.views_count || 0) + 1
@@ -287,10 +339,15 @@ class DataStore {
     const client = getSupabaseClient()
     if (client) {
       try {
-        const query = client.from('viewing_requests').select('*, properties(*), profiles(*)')
+        let query = client.from('viewing_requests').select('*, properties(*), profiles(*)')
+        if (role === 'owner') query = query.eq('properties.owner_id', userId)
+        else query = query.eq('user_id', userId)
         const { data, error } = await query
-        if (!error && data) return data as ViewingRequest[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as ViewingRequest[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     const items = Array.from(this.viewingRequests.values())
@@ -312,6 +369,14 @@ class DataStore {
     const profile = this.profiles.get(newReq.user_id)
     newReq.properties = prop
     newReq.profiles = profile
+
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, created_at: _createdAt, properties: _properties, profiles: _profiles, ...payload } = newReq
+      const { data, error } = await serverClient.from('viewing_requests').insert(payload).select('*, properties(*), profiles(*)').single()
+      if (error) throw error
+      return data as ViewingRequest
+    }
 
     this.viewingRequests.set(newReq.id, newReq)
 
@@ -340,8 +405,11 @@ class DataStore {
           .from('viewing_requests')
           .select('*, properties(*), profiles(*)')
           .order('created_at', { ascending: false })
-        if (!error && data) return data as ViewingRequest[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as ViewingRequest[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return Array.from(this.viewingRequests.values())
   }
@@ -354,13 +422,23 @@ class DataStore {
           .select('*, properties(*), profiles(*)')
           .eq('id', id)
           .maybeSingle()
-        if (!error && data) return data as ViewingRequest
-      } catch (_) {}
+        if (error) throw error
+        return data as ViewingRequest | null
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return this.viewingRequests.get(id) || null
   }
 
   async updateViewingRequestStatus(id: string, status: ViewingRequest['status']): Promise<ViewingRequest | null> {    const existing = this.viewingRequests.get(id)
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.from('viewing_requests').update({ status }).eq('id', id).select('*, properties(*), profiles(*)').maybeSingle()
+      if (error) throw error
+      return data as ViewingRequest | null
+    }
+
     if (!existing) return null
     existing.status = status
     this.viewingRequests.set(id, existing)
@@ -388,9 +466,13 @@ class DataStore {
         } else {
           query = query.or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
         }
+        if (propertyId) query = query.eq('property_id', propertyId)
         const { data, error } = await query.order('created_at', { ascending: true })
-        if (!error && data) return data as Message[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as Message[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     let msgs = Array.from(this.messages.values()).filter(
@@ -418,8 +500,11 @@ class DataStore {
           .from('messages')
           .select('id, sender_id, receiver_id, property_id, content, is_read, created_at')
           .order('created_at', { ascending: false })
-        if (!error && data) return data as Message[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as Message[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return Array.from(this.messages.values())
   }
@@ -432,6 +517,14 @@ class DataStore {
       sender: this.profiles.get(msg.sender_id) || undefined,
       receiver: this.profiles.get(msg.receiver_id) || undefined,
       properties: msg.property_id ? this.properties.get(msg.property_id) : undefined,
+    }
+
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, created_at: _createdAt, sender: _sender, receiver: _receiver, properties: _properties, ...payload } = newMsg
+      const { data, error } = await serverClient.from('messages').insert(payload).select('*, properties(*)').single()
+      if (error) throw error
+      return data as Message
     }
 
     this.messages.set(newMsg.id, newMsg)
@@ -454,6 +547,12 @@ class DataStore {
   }
 
   async markMessagesAsRead(receiverId: string, senderId: string): Promise<void> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { error } = await serverClient.from('messages').update({ is_read: true }).eq('receiver_id', receiverId).eq('sender_id', senderId)
+      if (error) throw error
+      return
+    }
     this.messages.forEach((m) => {
       if (m.receiver_id === receiverId && m.sender_id === senderId) {
         m.is_read = true
@@ -473,9 +572,12 @@ class DataStore {
     const client = getSupabaseClient()
     if (client) {
       try {
-        const { data, error } = await client.from('reviews').select('*').eq('seller_id', sellerId).order('created_at', { ascending: false })
-        if (!error && data) return data as Review[]
-      } catch (_) {}
+        const { data, error } = await client.from('reviews').select('*').eq('reviewee_id', sellerId).order('created_at', { ascending: false })
+        if (error) throw error
+        return (data || []).map((row: any) => ({ ...row, seller_id: row.reviewee_id })) as Review[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     return Array.from(this.reviews.values())
@@ -488,6 +590,19 @@ class DataStore {
       ...rev,
       id: `rev-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       created_at: new Date().toISOString(),
+    }
+
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.from('reviews').insert({
+        reviewee_id: newRev.seller_id,
+        reviewer_id: newRev.reviewer_id,
+        reviewer_name: newRev.reviewer_name || '',
+        rating: newRev.rating,
+        comment: newRev.comment,
+      }).select().single()
+      if (error) throw error
+      return { ...data, seller_id: data.reviewee_id } as Review
     }
     this.reviews.set(newRev.id, newRev)
 
@@ -507,10 +622,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('favorites').select('property_id, properties(*, profiles(*))').eq('user_id', userId)
-        if (!error && data) {
-          return data.map((d: any) => d.properties).filter(Boolean) as Property[]
-        }
-      } catch (_) {}
+        if (error) throw error
+        return (data || []).map((d: any) => d.properties).filter(Boolean) as Property[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
 
     const propIds: string[] = []
@@ -524,6 +640,20 @@ class DataStore {
   }
 
   async toggleFavorite(userId: string, propertyId: string): Promise<{ isFavorited: boolean }> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data: existing, error: lookupError } = await serverClient.from('favorites').select('id').eq('user_id', userId).eq('property_id', propertyId).maybeSingle()
+      if (lookupError) throw lookupError
+      if (existing) {
+        const { error } = await serverClient.from('favorites').delete().eq('user_id', userId).eq('property_id', propertyId)
+        if (error) throw error
+        return { isFavorited: false }
+      }
+      const { error } = await serverClient.from('favorites').insert({ user_id: userId, property_id: propertyId })
+      if (error) throw error
+      return { isFavorited: true }
+    }
+
     const key = `${userId}:${propertyId}`
     const isFav = this.favorites.has(key)
 
@@ -554,6 +684,13 @@ class DataStore {
       id: `notif-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       created_at: new Date().toISOString(),
     }
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, created_at: _createdAt, ...payload } = newLog
+      const { data, error } = await serverClient.from('notification_logs').insert(payload).select().single()
+      if (error) throw error
+      return data as NotificationLog
+    }
     this.notificationLogs.set(newLog.id, newLog)
 
     const client = getSupabaseClient()
@@ -570,8 +707,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('notification_logs').select('*').order('created_at', { ascending: false })
-        if (!error && data) return data as NotificationLog[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as NotificationLog[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return Array.from(this.notificationLogs.values()).sort(
       (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
@@ -583,6 +723,13 @@ class DataStore {
       ...log,
       id: `audit-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
       created_at: new Date().toISOString(),
+    }
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, created_at: _createdAt, ...payload } = newLog
+      const { data, error } = await serverClient.from('audit_logs').insert(payload).select().single()
+      if (error) throw error
+      return data as AuditLog
     }
     this.auditLogs.unshift(newLog)
 
@@ -600,8 +747,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('audit_logs').select('*').order('created_at', { ascending: false })
-        if (!error && data) return data as AuditLog[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as AuditLog[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return [...this.auditLogs]
   }
@@ -612,8 +762,11 @@ class DataStore {
     if (client) {
       try {
         const { data, error } = await client.from('platform_settings').select('*')
-        if (!error && data && data.length > 0) return data as PlatformSetting[]
-      } catch (_) {}
+        if (error) throw error
+        return (data || []) as PlatformSetting[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
     }
     return Array.from(this.platformSettings.values())
   }
@@ -623,6 +776,12 @@ class DataStore {
       key,
       value,
       updated_at: new Date().toISOString(),
+    }
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { data, error } = await serverClient.from('platform_settings').upsert(setting).select().single()
+      if (error) throw error
+      return data as PlatformSetting
     }
     this.platformSettings.set(key, setting)
 
@@ -635,123 +794,20 @@ class DataStore {
     return setting
   }
 
-  // --- OTP & EMAIL VERIFICATION ---
-  async createEmailOtp(
-    email: string,
-    purpose: 'registration' | 'email_verification' | 'password_reset' = 'registration'
-  ): Promise<{ code: string; expires_at: number; record: EmailOtpRecord }> {
-    const normalizedEmail = email.trim().toLowerCase()
-    // Generate 6 digit numeric code
-    const code = Math.floor(100000 + Math.random() * 900000).toString()
-    const expires_at = Date.now() + 10 * 60 * 1000 // 10 minutes
-
-    const record: EmailOtpRecord = {
-      id: `otp-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-      email: normalizedEmail,
-      code,
-      expires_at,
-      created_at: new Date().toISOString(),
-      attempts: 0,
-      verified: false,
-      purpose,
-    }
-
-    this.otpRecords.set(normalizedEmail, record)
-
-    // Log notification (verification codes are never written to logs)
-    await this.logNotification({
-      owner_id: 'system',
-      renter_id: 'system',
-      trigger_type: 'system',
-      channel: 'email',
-      message: `XProperty verification code dispatched to ${normalizedEmail} (valid for 10 minutes).`,
-      status: 'delivered',
-      owner_email: normalizedEmail,
-    })
-
-    // Log security audit
-    await this.logAudit({
-      actor_id: 'auth-service',
-      actor_email: normalizedEmail,
-      action: 'OTP_DISPATCHED',
-      target_type: 'email_verification',
-      target_id: normalizedEmail,
-      target_label: `Verification code generated for ${normalizedEmail}`,
-      metadata: { purpose, expires_in_seconds: 600 },
-    })
-
-    return { code, expires_at, record }
-  }
-
-  async verifyEmailOtp(
-    email: string,
-    code: string
-  ): Promise<{ verified: boolean; error?: string; token?: string }> {
-    const normalizedEmail = email.trim().toLowerCase()
-    const record = this.otpRecords.get(normalizedEmail)
-
-    if (!record) {
-      return { verified: false, error: 'No verification code found for this email. Please request a new code.' }
-    }
-
-    if (Date.now() > record.expires_at) {
-      this.otpRecords.delete(normalizedEmail)
-      return { verified: false, error: 'Verification code has expired. Please request a fresh code.' }
-    }
-
-    if (record.attempts >= 5) {
-      this.otpRecords.delete(normalizedEmail)
-      return { verified: false, error: 'Too many incorrect attempts. Please request a new verification code.' }
-    }
-
-    if (record.code.trim() !== code.trim()) {
-      record.attempts += 1
-      return { 
-        verified: false, 
-        error: `Invalid verification code. ${Math.max(0, 5 - record.attempts)} attempts remaining.` 
-      }
-    }
-
-    // Code is valid
-    const verification_token = `vtok_${Date.now()}_${Math.random().toString(36).substring(2, 12)}`
-    record.verified = true
-    record.verification_token = verification_token
-
-    // Log security audit
-    await this.logAudit({
-      actor_id: 'auth-service',
-      actor_email: normalizedEmail,
-      action: 'OTP_VERIFIED',
-      target_type: 'email_verification',
-      target_id: normalizedEmail,
-      target_label: `Email successfully verified: ${normalizedEmail}`,
-      metadata: { purpose: record.purpose },
-    })
-
-    return { verified: true, token: verification_token }
-  }
-
-  async getLatestOtp(email: string): Promise<EmailOtpRecord | null> {
-    const normalizedEmail = email.trim().toLowerCase()
-    return this.otpRecords.get(normalizedEmail) || null
-  }
-
-  async consumeOtp(email: string): Promise<void> {
-    const normalizedEmail = email.trim().toLowerCase()
-    this.otpRecords.delete(normalizedEmail)
-  }
-
   // --- PASSWORD & CREDENTIAL MANAGEMENT ---
   async setPassword(userIdOrEmail: string, password: string): Promise<void> {
+    if (process.env.NODE_ENV !== 'test') throw new Error('Local credentials are available only in tests.')
     const key = userIdOrEmail.trim().toLowerCase()
     this.passwords.set(key, hashPassword(password))
   }
 
   async hasPassword(userIdOrEmail: string): Promise<boolean> {
+    if (process.env.NODE_ENV !== 'test') return false
     return this.passwords.has(userIdOrEmail.trim().toLowerCase())
   }
 
   async verifyPassword(userIdOrEmail: string, password: string): Promise<boolean> {
+    if (process.env.NODE_ENV !== 'test') return false
     if (!password || typeof password !== 'string' || password.trim() === '') {
       return false
     }
@@ -761,53 +817,6 @@ class DataStore {
     return verifyPasswordHash(password, stored)
   }
 
-  // --- EMAIL UPDATE ---
-  async updateEmail(userId: string, newEmail: string): Promise<UserProfile | null> {
-    const profile = await this.getProfile(userId)
-    if (!profile) return null
-
-    const oldEmail = profile.email.toLowerCase()
-    const normalizedNew = newEmail.trim().toLowerCase()
-
-    // Transfer password if exists
-    const pwd = this.passwords.get(oldEmail) || this.passwords.get(userId)
-    if (pwd) {
-      this.passwords.set(normalizedNew, pwd)
-      this.passwords.set(userId, pwd)
-    }
-
-    const updatedProfile: UserProfile = {
-      ...profile,
-      email: normalizedNew,
-      email_verified: true,
-      is_verified: true,
-    }
-
-    this.profiles.set(userId, updatedProfile)
-
-    // Sync with Supabase PostgreSQL if available
-    const client = getSupabaseClient()
-    if (client) {
-      try {
-        await client
-          .from('profiles')
-          .update({ email: normalizedNew, email_verified: true, is_verified: true })
-          .eq('id', userId)
-      } catch (_) {}
-    }
-
-    await this.logAudit({
-      actor_id: userId,
-      actor_email: normalizedNew,
-      action: 'USER_EMAIL_UPDATED',
-      target_type: 'user',
-      target_id: userId,
-      target_label: `Email updated from ${oldEmail} to ${normalizedNew}`,
-      metadata: { oldEmail, newEmail: normalizedNew },
-    })
-
-    return updatedProfile
-  }
 }
 
 export const dataStore = new DataStore()

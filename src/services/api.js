@@ -17,14 +17,6 @@ async function getAuthHeader() {
     }
   } catch (_) {}
 
-  // Fallback to local token stored during server authentication
-  try {
-    const localToken = localStorage.getItem('xprop_token')
-    if (localToken) {
-      return { Authorization: `Bearer ${localToken}` }
-    }
-  } catch (_) {}
-
   return {}
 }
 
@@ -50,10 +42,9 @@ async function request(endpoint, options = {}) {
   }
 
   if (response.status === 401) {
-    // Stale or revoked credentials: drop the cached session so the UI can re-authenticate
+    // Stale or revoked credentials: clear Supabase's session so the UI can re-authenticate.
     try {
-      localStorage.removeItem('xprop_user')
-      localStorage.removeItem('xprop_token')
+      await supabase?.auth?.signOut()
       window.dispatchEvent(new CustomEvent('xprop:unauthorized'))
     } catch (_) {}
   }
@@ -269,12 +260,6 @@ export const adminApi = {
     return res.data
   },
 
-  migrateSupabase: async () => {
-    const res = await request('/admin/supabase/migrate', {
-      method: 'POST',
-    })
-    return res.data
-  },
 }
 
 // 8b. Public marketplace aggregates
@@ -285,67 +270,4 @@ export const statsApi = {
   },
 }
 
-// 9. Authentication & Email OTP Verification Service
-export const authApi = {
-  login: async ({ email, password }) => {
-    const res = await request('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    })
-    return res.data
-  },
-
-  getMe: async () => {
-    const res = await request('/auth/me')
-    return res.data
-  },
-
-  sendOtp: async ({ email, name, purpose = 'registration' }) => {
-    const res = await request('/auth/send-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email, name, purpose }),
-    })
-    return res.data
-  },
-
-  verifyOtp: async ({ email, code }) => {
-    const res = await request('/auth/verify-otp', {
-      method: 'POST',
-      body: JSON.stringify({ email, code }),
-    })
-    return res.data
-  },
-
-  finalizeRegistration: async (data) => {
-    const res = await request('/auth/finalize-registration', {
-      method: 'POST',
-      body: JSON.stringify(data),
-    })
-    return res.data
-  },
-
-  resetPassword: async ({ email, newPassword, token }) => {
-    const res = await request('/auth/reset-password', {
-      method: 'POST',
-      body: JSON.stringify({ email, newPassword, token }),
-    })
-    return res.data
-  },
-
-  changeEmail: async ({ newEmail, token }) => {
-    const res = await request('/auth/change-email', {
-      method: 'POST',
-      body: JSON.stringify({ newEmail, token }),
-    })
-    return res.data
-  },
-
-  changePassword: async ({ currentPassword, newPassword }) => {
-    const res = await request('/auth/change-password', {
-      method: 'POST',
-      body: JSON.stringify({ currentPassword, newPassword }),
-    })
-    return res.data
-  },
-}
 

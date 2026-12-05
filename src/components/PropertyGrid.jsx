@@ -107,7 +107,7 @@ export default function PropertyGrid({
     }
   }, [showDbBadge])
 
-  // Primary Data Fetcher: Queries Supabase directly with fallback to API layer
+  // Prefer the browser Supabase client, then use the server API against the same database.
   const loadProperties = useCallback(async () => {
     setLoading(true)
     setError(null)
@@ -125,7 +125,7 @@ export default function PropertyGrid({
         return
       }
 
-      // 2. Seamless resilient fallback to the API (which uses Supabase or the local store)
+      // 2. Fall back to the API, which also reads from Supabase.
       const apiResult = await propertiesApi.list({
         status: activeFilters.status || 'available',
         transaction: activeFilters.transactionType || undefined,

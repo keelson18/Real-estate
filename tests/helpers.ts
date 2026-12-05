@@ -2,6 +2,8 @@ import './setup'
 import { AddressInfo } from 'node:net'
 import type { Server } from 'node:http'
 import { createApp } from '../server/app'
+import { dataStore } from '../server/db/dataStore'
+import * as fixtures from './fixtures/seedData'
 
 export interface TestServer {
   baseUrl: string
@@ -9,6 +11,7 @@ export interface TestServer {
 }
 
 export async function startTestServer(): Promise<TestServer> {
+  dataStore.prepareTestFixtures(fixtures)
   const app = createApp()
   const server: Server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s))
@@ -61,6 +64,6 @@ export async function loginAs(baseUrl: string, email: string, password: string) 
   }
 }
 
-export const DEMO_ADMIN = { email: 'admin@xproperty.com', password: 'password123' }
-export const DEMO_OWNER = { email: 'owner@demo.com', password: 'password123' }
-export const DEMO_BUYER = { email: 'buyer@demo.com', password: 'password123' }
+export const TEST_ADMIN = { email: 'admin@xproperty.com', password: 'password123' }
+export const TEST_OWNER = { email: 'owner@test.xproperty.local', password: 'password123' }
+export const TEST_BUYER = { email: 'buyer@test.xproperty.local', password: 'password123' }

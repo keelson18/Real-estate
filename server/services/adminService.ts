@@ -8,8 +8,6 @@ import {
 } from '../config/platformSettings'
 import { badRequest } from '../utils/AppError'
 
-const SESSION_TTL_DAYS = 7
-
 export interface PlatformSettingView extends PlatformSetting {
   label: string
   effect: string
@@ -187,17 +185,9 @@ export class AdminService {
     ])
 
     const supabaseConfigured = Boolean(
-      (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL) &&
-        (process.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
-          process.env.VITE_SUPABASE_ANON_KEY ||
-          process.env.SUPABASE_SERVICE_ROLE_KEY ||
-          process.env.SUPABASE_ANON_KEY)
+      (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL) && process.env.SUPABASE_SERVICE_ROLE_KEY
     )
     const remoteConnected = isSupabaseOnline()
-    const emailProviderConfigured = Boolean(
-      process.env.RESEND_API_KEY ||
-        (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
-    )
     const lastSettingUpdate = settings
       .map((setting) => setting.updated_at)
       .filter(Boolean)
@@ -206,23 +196,15 @@ export class AdminService {
 
     return {
       dataStore: {
-        mode: remoteConnected ? 'supabase' : 'local',
+        mode: 'supabase',
         remoteConfigured: supabaseConfigured,
         remoteConnected,
       },
       email: {
-        providerConfigured: emailProviderConfigured,
-        provider: emailProviderConfigured
-          ? process.env.RESEND_API_KEY
-            ? 'resend'
-            : 'smtp'
-          : 'simulated',
+        providerConfigured: supabaseConfigured,
+        provider: 'supabase-auth',
       },
-      auth: {
-        tokenTtlDays: SESSION_TTL_DAYS,
-        signingSecretConfigured: Boolean(process.env.AUTH_TOKEN_SECRET || process.env.SESSION_SECRET),
-        otpPreviewEnabled: process.env.ALLOW_OTP_PREVIEW === 'true',
-      },
+      auth: { provider: 'Supabase Auth' },
       runtime: {
         environment: process.env.NODE_ENV || 'development',
         nodeVersion: process.version,

@@ -8,9 +8,7 @@ import {
   X,
   ArrowRight,
   RefreshCw,
-  Zap
 } from 'lucide-react'
-import { authApi } from '../../services/api'
 import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useToast } from '../../contexts/ToastContext'
@@ -23,7 +21,6 @@ export default function EmailChangeCard() {
   const [emailStep, setEmailStep] = useState('input') // 'input' | 'otp'
   const [newEmail, setNewEmail] = useState('')
   const [emailOtpDigits, setEmailOtpDigits] = useState(['', '', '', '', '', ''])
-  const [emailOtpPreview, setEmailOtpPreview] = useState('')
   const [emailDeliveryInfo, setEmailDeliveryInfo] = useState(null)
   const [emailCountdown, setEmailCountdown] = useState(0)
   const [sendingEmailOtp, setSendingEmailOtp] = useState(false)
@@ -58,7 +55,6 @@ export default function EmailChangeCard() {
     setNewEmail('')
     setEmailOtpDigits(['', '', '', '', '', ''])
     setEmailError('')
-    setEmailOtpPreview('')
   }
 
   const handleSendEmailOtp = async (e) => {
@@ -77,27 +73,17 @@ export default function EmailChangeCard() {
     setSendingEmailOtp(true)
 
     try {
-      const res = await authApi.sendOtp({
-        email: trimmed,
-        name: user?.user_metadata?.name || 'User',
-        purpose: 'email_verification',
-      })
-
-      if (res?.success === false) {
-        setEmailError(res.error || 'Failed to dispatch verification code.')
-        setSendingEmailOtp(false)
-        return
-      }
-
-      setEmailDeliveryInfo(res)
-      setEmailOtpPreview(res.previewCode || '')
-      setEmailCountdown(res.expiresInSeconds ? Math.min(res.expiresInSeconds, 60) : 60)
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.updateUser({ email: trimmed })
+      if (error) throw error
+      setEmailDeliveryInfo({ requestAccepted: true })
+      setEmailCountdown(60)
       setEmailStep('otp')
       setTimeout(() => {
         emailOtpInputsRef.current[0]?.focus()
       }, 150)
     } catch (err) {
-      setEmailError(err.message || 'Failed to dispatch verification code. Please try again.')
+      setEmailError(err.message || 'Could not start email verification. Please try again.')
     } finally {
       setSendingEmailOtp(false)
     }
@@ -110,19 +96,11 @@ export default function EmailChangeCard() {
 
     try {
       const trimmed = newEmail.trim().toLowerCase()
-      const res = await authApi.sendOtp({
-        email: trimmed,
-        name: user?.user_metadata?.name || 'User',
-        purpose: 'email_verification',
-      })
-
-      if (res?.success === false) {
-        setEmailError(res.error || 'Failed to resend code.')
-      } else {
-        setEmailDeliveryInfo(res)
-        setEmailOtpPreview(res.previewCode || '')
-        setEmailCountdown(60)
-      }
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.resend({ type: 'email_change', email: trimmed })
+      if (error) throw error
+      setEmailDeliveryInfo({ requestAccepted: true })
+      setEmailCountdown(60)
     } catch (err) {
       setEmailError(err.message || 'Failed to resend code.')
     } finally {
@@ -180,13 +158,6 @@ export default function EmailChangeCard() {
     emailOtpInputsRef.current[targetIdx]?.focus()
   }
 
-  const handleAutofillEmailOtp = () => {
-    if (!emailOtpPreview) return
-    const digits = emailOtpPreview.split('')
-    setEmailOtpDigits(digits)
-    emailOtpInputsRef.current[5]?.focus()
-  }
-
   const handleVerifyAndUpdateEmail = async (e) => {
     e?.preventDefault?.()
     const fullCode = emailOtpDigits.join('')
@@ -200,28 +171,10 @@ export default function EmailChangeCard() {
     const trimmed = newEmail.trim().toLowerCase()
 
     try {
-      // 1. Verify code
-      const verifyRes = await authApi.verifyOtp({
-        email: trimmed,
-        code: fullCode,
-      })
-
-      if (!verifyRes?.verified) {
-        setEmailError(verifyRes?.message || 'Invalid or expired verification code.')
-        setVerifyingEmailOtp(false)
-        return
-      }
-
-      // 2. Commit email change on server (server extracts userId from authenticated session)
-      await authApi.changeEmail({
-        newEmail: trimmed,
-        token: verifyRes.token,
-      })
-
-      // 3. Update Supabase auth if connected
-      try {
-        await supabase.auth.updateUser({ email: trimmed })
-      } catch (_) {}
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { data, error } = await supabase.auth.verifyOtp({ email: trimmed, token: fullCode, type: 'email_change' })
+      if (error) throw error
+      if (!data?.user) throw new Error('Supabase did not confirm the email change.')
 
       // 4. Update React Context and storage
       updateCurrentUserEmail(trimmed)
@@ -355,7 +308,7 @@ export default function EmailChangeCard() {
             <form onSubmit={handleVerifyAndUpdateEmail} className="space-y-4">
               <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400">
                 <span>
-                  Verification code dispatched to <strong className="text-neutral-900 dark:text-white">{newEmail}</strong>
+                  Verification requested for <strong className="text-neutral-900 dark:text-white">{newEmail}</strong>
                 </span>
                 <button
                   type="button"
@@ -367,26 +320,14 @@ export default function EmailChangeCard() {
                 </button>
               </div>
 
-              {emailDeliveryInfo?.deliveredToInbox ? (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs flex items-center justify-between gap-2">
+              {emailDeliveryInfo?.requestAccepted ? (
+                <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-neutral-600 dark:text-neutral-300 text-xs flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <AlertCircle className="w-4 h-4 text-blue-500 shrink-0" />
                     <span>
-                      {emailDeliveryInfo.deliveryProvider === 'ethereal'
-                        ? 'Real verification email dispatched to live test mailbox.'
-                        : 'Code sent to your inbox. Please check your inbox and spam folder.'}
+                      Supabase accepted the request, but this does not confirm delivery. Check spam; if no email arrives, configure Supabase Auth SMTP and the Change email template with {'{{ .Token }}'}.
                     </span>
                   </div>
-                  {emailDeliveryInfo.previewUrl && (
-                    <a
-                      href={emailDeliveryInfo.previewUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="shrink-0 px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-800 dark:text-emerald-200 border border-emerald-500/30 font-medium transition text-[11px] underline"
-                    >
-                      Open Email ↗
-                    </a>
-                  )}
                 </div>
               ) : (
                 <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-neutral-600 dark:text-neutral-300 text-xs flex items-center gap-2">
@@ -423,26 +364,6 @@ export default function EmailChangeCard() {
               </div>
 
               {/* Preview / Sandbox Autofill */}
-              {emailOtpPreview && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-amber-500 shrink-0" />
-                    <div>
-                      <span className="text-neutral-600 dark:text-neutral-300 font-medium">Demo Code: </span>
-                      <span className="font-mono font-bold text-amber-600 dark:text-amber-400 tracking-wider text-sm px-1.5 py-0.5 rounded bg-white dark:bg-neutral-900 border border-amber-500/30">
-                        {emailOtpPreview}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleAutofillEmailOtp}
-                    className="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-700 dark:text-amber-300 font-semibold border border-amber-500/30 transition text-[11px]"
-                  >
-                    Autofill
-                  </button>
-                </div>
-              )}
 
               {/* Submit and Resend */}
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">

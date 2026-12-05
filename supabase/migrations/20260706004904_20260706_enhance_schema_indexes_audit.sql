@@ -132,13 +132,3 @@ BEGIN
       FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
   END IF;
 END $$;
-
--- ─── 6. Seed additional audit log entries for demo ─────────────
-INSERT INTO audit_logs (actor_id, actor_email, action, target_type, target_id, target_label, metadata, created_at)
-VALUES
-  ('00000000-0000-0000-0000-000000000099', 'admin@xproperty.com', 'user.suspend',   'user', '00000000-0000-0000-0000-000000000015', 'Tom Reynolds',     '{"reason":"Terms of service violation"}',     now() - interval '5 days'),
-  ('00000000-0000-0000-0000-000000000099', 'admin@xproperty.com', 'property.verify','property', NULL, 'Modern 3BR House',         '{"is_verified":true}',                         now() - interval '3 days'),
-  ('00000000-0000-0000-0000-000000000099', 'admin@xproperty.com', 'role.change',    'user', '00000000-0000-0000-0000-000000000012', 'Priya Patel',       '{"from":"buyer","to":"owner"}',                now() - interval '10 days'),
-  ('00000000-0000-0000-0000-000000000099', 'admin@xproperty.com', 'user.restore',   'user', '00000000-0000-0000-0000-000000000013', 'James Carter',      '{"reason":"Account review completed"}',        now() - interval '2 days'),
-  ('00000000-0000-0000-0000-000000000099', 'admin@xproperty.com', 'property.verify','property', NULL, 'Luxury Downtown Apartment','{"is_verified":true}',                         now() - interval '1 day')
-ON CONFLICT DO NOTHING;

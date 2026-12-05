@@ -1,7 +1,7 @@
 import './setup'
 import test, { before, after, describe } from 'node:test'
 import assert from 'node:assert/strict'
-import { startTestServer, api, loginAs, DEMO_ADMIN, DEMO_BUYER, DEMO_OWNER } from './helpers'
+import { startTestServer, api, loginAs, TEST_ADMIN, TEST_BUYER, TEST_OWNER } from './helpers'
 
 let server: Awaited<ReturnType<typeof startTestServer>>
 let adminToken: string
@@ -23,9 +23,9 @@ const NEW_PROPERTY = {
 
 before(async () => {
   server = await startTestServer()
-  adminToken = (await loginAs(server.baseUrl, DEMO_ADMIN.email, DEMO_ADMIN.password)).token!
-  buyerToken = (await loginAs(server.baseUrl, DEMO_BUYER.email, DEMO_BUYER.password)).token!
-  ownerToken = (await loginAs(server.baseUrl, DEMO_OWNER.email, DEMO_OWNER.password)).token!
+  adminToken = (await loginAs(server.baseUrl, TEST_ADMIN.email, TEST_ADMIN.password)).token!
+  buyerToken = (await loginAs(server.baseUrl, TEST_BUYER.email, TEST_BUYER.password)).token!
+  ownerToken = (await loginAs(server.baseUrl, TEST_OWNER.email, TEST_OWNER.password)).token!
 })
 
 after(async () => {
@@ -37,6 +37,13 @@ describe('Public endpoints', () => {
     const res = await api(server.baseUrl, '/api/health')
     assert.equal(res.status, 200)
     assert.equal(res.body.status, 'ok')
+  })
+
+  test('cross-origin access is disabled unless an allow-list is configured', async () => {
+    const response = await fetch(`${server.baseUrl}/api/health`, {
+      headers: { Origin: 'https://untrusted.example' },
+    })
+    assert.equal(response.headers.get('access-control-allow-origin'), null)
   })
 
   test('public listings and stats are readable without a session', async () => {
@@ -60,7 +67,7 @@ describe('Public endpoints', () => {
 })
 
 describe('Authentication', () => {
-  test('unknown accounts can no longer sign in with the demo default password', async () => {
+  test('unknown accounts can no longer sign in with the fixture default password', async () => {
     const res = await loginAs(server.baseUrl, 'attacker-admin@evil.test', 'password123')
     assert.equal(res.status, 401)
   })
@@ -75,8 +82,8 @@ describe('Authentication', () => {
     assert.equal(res.body.code, 'SESSION_INVALID')
   })
 
-  test('demo accounts still authenticate and receive signed tokens', async () => {
-    const res = await loginAs(server.baseUrl, DEMO_ADMIN.email, DEMO_ADMIN.password)
+  test('test fixture accounts still authenticate and receive signed tokens', async () => {
+    const res = await loginAs(server.baseUrl, TEST_ADMIN.email, TEST_ADMIN.password)
     assert.equal(res.status, 200)
     assert.equal(res.profile.role, 'admin')
     assert.equal(res.token!.split('.').length, 3)
@@ -87,7 +94,7 @@ describe('Authentication', () => {
   })
 
   test('wrong password is rejected', async () => {
-    const res = await loginAs(server.baseUrl, DEMO_BUYER.email, 'not-the-password')
+    const res = await loginAs(server.baseUrl, TEST_BUYER.email, 'not-the-password')
     assert.equal(res.status, 401)
   })
 })
@@ -133,8 +140,8 @@ describe('Administrative authorization', () => {
     const status = res.body.data
     assert.ok(['local', 'supabase'].includes(status.dataStore.mode))
     assert.equal(typeof status.dataStore.remoteConfigured, 'boolean')
-    assert.ok(['resend', 'smtp', 'simulated'].includes(status.email.provider))
-    assert.equal(status.auth.tokenTtlDays, 7)
+    assert.equal(status.email.provider, 'supabase-auth')
+    assert.equal(status.auth.provider, 'Supabase Auth')
     assert.equal(typeof status.runtime.uptimeSeconds, 'number')
     assert.equal(typeof status.records.properties, 'number')
     // Secrets must never be echoed back
@@ -225,7 +232,7 @@ describe('Property lifecycle and ownership', () => {
     })
 
     assert.equal(res.status, 201)
-    assert.equal(res.body.data.owner_id, 'usr-owner-demo')
+    assert.equal(res.body.data.owner_id, 'usr-owner-test')
     assert.equal(res.body.data.is_verified, false)
     assert.equal(res.body.data.status, 'available')
     createdId = res.body.data.id
@@ -320,7 +327,7 @@ describe('Viewings, messages, favorites and reviews', () => {
       },
     })
     assert.equal(created.status, 201)
-    assert.equal(created.body.data.user_id, 'usr-buyer-demo')
+    assert.equal(created.body.data.user_id, 'usr-buyer-test')
     viewingId = created.body.data.id
 
     const accepted = await api(server.baseUrl, `/api/viewings/${viewingId}/status`, {
@@ -364,7 +371,7 @@ describe('Viewings, messages, favorites and reviews', () => {
       },
     })
     assert.equal(sent.status, 201)
-    assert.equal(sent.body.data.sender_id, 'usr-buyer-demo')
+    assert.equal(sent.body.data.sender_id, 'usr-buyer-test')
   })
 
   test('favorites are scoped to the session user', async () => {
@@ -407,12 +414,13 @@ describe('Viewings, messages, favorites and reviews', () => {
     })
     assert.equal(submitted.status, 201)
     assert.equal(submitted.body.data.seller_id, 'usr-owner-01')
-    assert.equal(submitted.body.data.reviewer_id, 'usr-buyer-demo')
+    assert.equal(submitted.body.data.reviewer_id, 'usr-buyer-test')
+    assert.equal(submitted.body.data.is_verified_buyer, false)
 
     const selfReview = await api(server.baseUrl, '/api/reviews', {
       method: 'POST',
       token: buyerToken,
-      body: { seller_id: 'usr-buyer-demo', rating: 5, comment: 'Reviewing myself' },
+      body: { seller_id: 'usr-buyer-test', rating: 5, comment: 'Reviewing myself' },
     })
     assert.equal(selfReview.status, 400)
   })
@@ -420,14 +428,14 @@ describe('Viewings, messages, favorites and reviews', () => {
 
 describe('Profile authorization', () => {
   test('users cannot escalate their own role through a profile update', async () => {
-    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-demo', {
+    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-test', {
       method: 'PATCH',
       token: buyerToken,
       body: { role: 'admin' },
     })
     assert.equal(res.status, 403)
 
-    const profile = await api(server.baseUrl, '/api/profiles/usr-buyer-demo', { token: buyerToken })
+    const profile = await api(server.baseUrl, '/api/profiles/usr-buyer-test', { token: buyerToken })
     assert.equal(profile.body.data.role, 'buyer')
   })
 
@@ -437,7 +445,7 @@ describe('Profile authorization', () => {
   })
 
   test('users can update their own editable profile fields', async () => {
-    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-demo', {
+    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-test', {
       method: 'PATCH',
       token: buyerToken,
       body: { name: 'Demo Buyer Updated', phone: '+1 555-0101', ignored_field: 'x' },
@@ -448,7 +456,7 @@ describe('Profile authorization', () => {
   })
 
   test('admins can manage roles and account status', async () => {
-    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-demo', {
+    const res = await api(server.baseUrl, '/api/profiles/usr-buyer-test', {
       method: 'PATCH',
       token: adminToken,
       body: { is_active: true },

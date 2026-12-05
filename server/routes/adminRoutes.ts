@@ -9,7 +9,6 @@ import {
   updatePlatformSetting,
   getSystemStatus,
   getSupabaseStatus,
-  migrateSupabaseData,
 } from '../controllers/adminController'
 import { requireAuth, requireRole } from '../middleware/authMiddleware'
 
@@ -27,6 +26,5 @@ router.get('/settings', getPlatformSettings)
 router.patch('/settings/:key', updatePlatformSetting)
 router.get('/system-status', getSystemStatus)
 router.get('/supabase/status', getSupabaseStatus)
-router.post('/supabase/migrate', migrateSupabaseData)
 
 export default router

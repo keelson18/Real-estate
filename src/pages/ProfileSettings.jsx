@@ -11,7 +11,7 @@ import {
   MessageCircle,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
-import { profilesApi, authApi } from '../services/api'
+import { profilesApi } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
 import EmailChangeCard from '../components/profile/EmailChangeCard'
@@ -71,32 +71,19 @@ export default function ProfileSettings() {
     }
     setSavingPassword(true)
     try {
-      await authApi.changePassword({
-        currentPassword: passwords.currentPwd,
-        newPassword: passwords.newPwd,
+      if (!supabase?.auth || !user?.email) throw new Error('Supabase authentication is not configured.')
+      const { error: verifyError } = await supabase.auth.signInWithPassword({
+        email: user.email,
+        password: passwords.currentPwd,
       })
-
-      // Keep the Supabase credential in sync when a Supabase session is active
-      if (supabase?.auth) {
-        try {
-          await supabase.auth.updateUser({ password: passwords.newPwd })
-        } catch (_) {}
-      }
+      if (verifyError) throw verifyError
+      const { error } = await supabase.auth.updateUser({ password: passwords.newPwd })
+      if (error) throw error
 
       success('Password updated')
       setPasswords({ currentPwd: '', newPwd: '', confirm: '' })
     } catch (err) {
-      if (err.code === 'NO_LOCAL_CREDENTIALS' && supabase?.auth) {
-        const { error: sbError } = await supabase.auth.updateUser({ password: passwords.newPwd })
-        if (sbError) {
-          toastError(sbError.message)
-        } else {
-          success('Password updated')
-          setPasswords({ currentPwd: '', newPwd: '', confirm: '' })
-        }
-      } else {
-        toastError(err.message)
-      }
+      toastError(err.message)
     } finally {
       setSavingPassword(false)
     }

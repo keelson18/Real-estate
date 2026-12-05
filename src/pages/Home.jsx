@@ -9,6 +9,7 @@ import { PropertyGridError } from '../components/ui/ErrorState'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import { Box, Button, Chip, Container, Paper, TextField, Typography } from '@mui/material'
 
 export default function Home() {
   const [search, setSearch] = useState('')
@@ -107,10 +108,7 @@ export default function Home() {
   return (
     <div>
       {/* Hero */}
-      <section
-        className="relative min-h-[580px] flex items-center"
-        style={{ background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%)' }}
-      >
+      <Box component="section" sx={{ position: 'relative', minHeight: { xs: 540, md: 580 }, display: 'flex', alignItems: 'center', overflow: 'hidden', background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #0f172a 100%)' }}>
         <div
           className="absolute inset-0 opacity-25"
           style={{
@@ -119,50 +117,46 @@ export default function Home() {
             backgroundPosition: 'center',
           }}
         />
-        <div className="relative max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-20 sm:py-24 text-center">
-          <div className="inline-flex items-center gap-2 bg-blue-500/20 border border-blue-500/30 text-blue-300 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium mb-6 backdrop-blur-xs">
-            <TrendingUp className="w-4 h-4 text-blue-400" />
-            Real Estate Marketplace
-          </div>
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-white mb-6 leading-tight">
+        <Container maxWidth="xl" sx={{ position: 'relative', py: { xs: 8, md: 12 }, textAlign: 'center' }}>
+          <Chip icon={<TrendingUp size={16} />} label="Real Estate Marketplace" variant="outlined" sx={{ mb: 3, color: '#bfdbfe', borderColor: 'rgba(96,165,250,.45)', bgcolor: 'rgba(59,130,246,.14)', '& .MuiChip-icon': { color: '#60a5fa' } }} />
+          <Typography component="h1" sx={{ color: 'white', fontWeight: 800, fontSize: { xs: '2.5rem', sm: '3.25rem', md: '4rem' }, lineHeight: 1.12, mb: 2.5 }}>
             Find Your Perfect<br />
-            <span className="text-blue-400">Property</span>
-          </h1>
-          <p className="text-base sm:text-lg text-slate-300 mb-8 sm:mb-10 max-w-2xl mx-auto">
+            <Box component="span" sx={{ color: '#60a5fa' }}>Property</Box>
+          </Typography>
+          <Typography variant="h6" sx={{ color: '#cbd5e1', fontWeight: 400, fontSize: { xs: '1rem', sm: '1.15rem' }, maxWidth: 680, mx: 'auto', mb: 4 }}>
             Discover houses, apartments, offices, shops, and land - for sale and rent.
             Thousands of verified listings updated daily.
-          </p>
-          <form onSubmit={handleSearch} className="max-w-2xl mx-auto">
-            <div className="bg-white dark:bg-neutral-900 rounded-2xl p-1.5 sm:p-2 flex flex-col sm:flex-row gap-2 shadow-2xl border border-transparent dark:border-neutral-800">
-              <div className="flex items-center gap-2 flex-1 px-3 py-1.5 sm:py-0">
-                <MapPin className="w-5 h-5 text-neutral-400 shrink-0" />
-                <input
+          </Typography>
+          <Box component="form" onSubmit={handleSearch} sx={{ maxWidth: 760, mx: 'auto' }}>
+            <Paper elevation={12} sx={{ borderRadius: 3, p: { xs: 1, sm: 1.25 }, display: 'flex', flexDirection: { xs: 'column', sm: 'row' }, gap: 1 }}>
+                <TextField
+                  fullWidth
+                  variant="outlined"
+                  InputProps={{ startAdornment: <MapPin size={19} style={{ marginRight: 10, color: '#64748b' }} /> }}
                   type="text"
                   value={search}
                   onChange={e => setSearch(e.target.value)}
                   placeholder="Search by city, area, or property title..."
-                  className="flex-1 outline-none bg-transparent text-neutral-900 dark:text-white placeholder-neutral-400 text-sm w-full py-1.5"
                 />
-              </div>
-              <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-3 rounded-xl transition flex items-center justify-center gap-2 shrink-0 text-sm shadow-sm min-h-[44px]">
-                <Search className="w-4 h-4" />
+              <Button type="submit" variant="contained" size="large" startIcon={<Search size={17} />} sx={{ px: 3, minWidth: { sm: 140 }, borderRadius: 2, fontWeight: 700 }}>
                 Search
-              </button>
-            </div>
-          </form>
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-3 mt-6 sm:mt-8">
+              </Button>
+            </Paper>
+          </Box>
+          <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1, mt: 3 }}>
             {['Houses', 'Apartments', 'Land', 'Offices', 'Shops'].map(type => (
-              <button
+              <Button
                 key={type}
                 onClick={() => navigate(`/explore?type=${type.toLowerCase().replace('houses', 'house').replace('apartments', 'apartment').replace('offices', 'office').replace('shops', 'shop')}`)}
-                className="bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs sm:text-sm px-3.5 sm:px-4 py-2 rounded-xl transition backdrop-blur-xs min-h-[38px] flex items-center justify-center"
+                variant="outlined"
+                sx={{ color: 'white', borderColor: 'rgba(255,255,255,.28)', bgcolor: 'rgba(255,255,255,.08)', '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,.16)' } }}
               >
                 {type}
-              </button>
+              </Button>
             ))}
-          </div>
-        </div>
-      </section>
+          </Box>
+        </Container>
+      </Box>
 
       {/* Stats */}
       <section className="bg-blue-600 dark:bg-blue-700 py-10 transition-colors">

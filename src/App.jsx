@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react'
+import { Box, CircularProgress } from '@mui/material'
 import { BrowserRouter, Routes, Route, useLocation, Outlet, Navigate } from 'react-router-dom'
 import { AuthProvider } from './contexts/AuthContext'
 import { ToastProvider } from './contexts/ToastContext'
@@ -5,25 +7,26 @@ import { ThemeProvider } from './contexts/ThemeContext'
 import Navbar from './components/Navbar'
 import ProtectedRoute from './components/ProtectedRoute'
 import ErrorBoundary from './components/ui/ErrorBoundary'
-import Home from './pages/Home'
-import Explore from './pages/Explore'
-import Login from './pages/Login'
-import Register from './pages/Register'
-import ForgotPassword from './pages/ForgotPassword'
-import PropertyDetail from './pages/PropertyDetail'
-import Favorites from './pages/Favorites'
-import Messages from './pages/Messages'
-import Dashboard from './pages/Dashboard'
-import ProfileSettings from './pages/ProfileSettings'
-import NotFound from './pages/NotFound'
-import AdminLayout from './pages/admin/AdminLayout'
-import AdminOverview from './pages/admin/AdminOverview'
-import UserManagement from './pages/admin/UserManagement'
-import PropertyManagement from './pages/admin/PropertyManagement'
-import NotificationLogs from './pages/admin/NotificationLogs'
-import AuditLogs from './pages/admin/AuditLogs'
-import PlatformSettings from './pages/admin/PlatformSettings'
 import { useAuth } from './contexts/AuthContext'
+
+const Home = lazy(() => import('./pages/Home'))
+const Explore = lazy(() => import('./pages/Explore'))
+const Login = lazy(() => import('./pages/Login'))
+const Register = lazy(() => import('./pages/Register'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword'))
+const PropertyDetail = lazy(() => import('./pages/PropertyDetail'))
+const Favorites = lazy(() => import('./pages/Favorites'))
+const Messages = lazy(() => import('./pages/Messages'))
+const Dashboard = lazy(() => import('./pages/Dashboard'))
+const ProfileSettings = lazy(() => import('./pages/ProfileSettings'))
+const NotFound = lazy(() => import('./pages/NotFound'))
+const AdminLayout = lazy(() => import('./pages/admin/AdminLayout'))
+const AdminOverview = lazy(() => import('./pages/admin/AdminOverview'))
+const UserManagement = lazy(() => import('./pages/admin/UserManagement'))
+const PropertyManagement = lazy(() => import('./pages/admin/PropertyManagement'))
+const NotificationLogs = lazy(() => import('./pages/admin/NotificationLogs'))
+const AuditLogs = lazy(() => import('./pages/admin/AuditLogs'))
+const PlatformSettings = lazy(() => import('./pages/admin/PlatformSettings'))
 
 export default function App() {
   return (
@@ -38,6 +41,14 @@ export default function App() {
         </ToastProvider>
       </AuthProvider>
     </ThemeProvider>
+  )
+}
+
+function PageLoader() {
+  return (
+    <Box sx={{ minHeight: '55vh', display: 'grid', placeItems: 'center' }}>
+      <CircularProgress aria-label="Loading page" />
+    </Box>
   )
 }
 
@@ -64,33 +75,35 @@ function AppRoutes() {
   return (
     <>
       {!hideNav && <Navbar />}
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/explore" element={<Explore />} />
-        <Route path="/buy" element={<Explore defaultTransaction="sale" />} />
-        <Route path="/rent" element={<Explore defaultTransaction="rent" />} />
-        <Route path="/property/:id" element={<PropertyDetail />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/favorites"  element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
-        <Route path="/messages"   element={<ProtectedRoute><Messages /></ProtectedRoute>} />
-        <Route path="/dashboard"  element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-        <Route path="/profile"    element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/buy" element={<Explore defaultTransaction="sale" />} />
+          <Route path="/rent" element={<Explore defaultTransaction="rent" />} />
+          <Route path="/property/:id" element={<PropertyDetail />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/favorites" element={<ProtectedRoute><Favorites /></ProtectedRoute>} />
+          <Route path="/messages" element={<ProtectedRoute><Messages /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
+          <Route path="/profile" element={<ProtectedRoute><ProfileSettings /></ProtectedRoute>} />
 
-        <Route element={<AdminGuard />}>
-          <Route path="/admin" element={<AdminLayout />}>
-            <Route index element={<AdminOverview />} />
-            <Route path="users" element={<UserManagement />} />
-            <Route path="properties" element={<PropertyManagement />} />
-            <Route path="notifications" element={<NotificationLogs />} />
-            <Route path="audit" element={<AuditLogs />} />
-            <Route path="settings" element={<PlatformSettings />} />
+          <Route element={<AdminGuard />}>
+            <Route path="/admin" element={<AdminLayout />}>
+              <Route index element={<AdminOverview />} />
+              <Route path="users" element={<UserManagement />} />
+              <Route path="properties" element={<PropertyManagement />} />
+              <Route path="notifications" element={<NotificationLogs />} />
+              <Route path="audit" element={<AuditLogs />} />
+              <Route path="settings" element={<PlatformSettings />} />
+            </Route>
           </Route>
-        </Route>
 
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
     </>
   )
 }

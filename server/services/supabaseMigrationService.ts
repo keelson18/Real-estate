@@ -1,13 +1,4 @@
 import { getSupabaseClient } from '../db/supabaseClient'
-import {
-  initialProfiles,
-  initialProperties,
-  initialReviews,
-  initialPlatformSettings,
-  initialNotificationLogs,
-  initialAuditLogs,
-} from '../db/seedData'
-
 const PROBE_TIMEOUT_MS = 3000
 const TABLE_PROBE_TIMEOUT_MS = 2500
 
@@ -31,7 +22,7 @@ export class SupabaseMigrationService {
   async getStatus() {
     const client = getSupabaseClient(false)
     const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
-    const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 
     const tableNames = [
       'profiles',
@@ -50,12 +41,12 @@ export class SupabaseMigrationService {
 
     let connected = false
     let latencyMs = 0
+    let connectionMessage = 'Supabase did not respond to the connection probe; table checks were skipped.'
 
     if (!client || !url || !key) {
       return {
         connected: false,
         url: url || null,
-        keyPreview: key ? `${key.substring(0, 10)}...${key.substring(key.length - 6)}` : 'not_configured',
         latencyMs: 0,
         tables: {},
         allTablesReady: false,
@@ -76,13 +67,21 @@ export class SupabaseMigrationService {
           signal: controller.signal,
         })
         latencyMs = Date.now() - startTime
-        connected = pingRes.status < 500
+        connected = pingRes.ok
+        if (!connected) {
+          connectionMessage = pingRes.status === 401 || pingRes.status === 403
+            ? `Supabase rejected the configured API key (HTTP ${pingRes.status}). Verify that the URL and key belong to the same project.`
+            : `Supabase connection probe returned HTTP ${pingRes.status}; table checks were skipped.`
+        }
       } finally {
         clearTimeout(timeoutId)
       }
     } catch (err: any) {
       connected = false
       latencyMs = Date.now() - startTime
+      connectionMessage = err?.name === 'AbortError'
+        ? `Supabase connection probe timed out after ${PROBE_TIMEOUT_MS}ms; table checks were skipped.`
+        : 'Supabase did not respond to the connection probe; table checks were skipped.'
     }
 
     // Skip per-table probing entirely when the endpoint is unreachable
@@ -90,11 +89,10 @@ export class SupabaseMigrationService {
       return {
         connected: false,
         url,
-        keyPreview: key ? `${key.substring(0, 14)}...${key.substring(key.length - 6)}` : 'not_configured',
         latencyMs,
         tables: {},
         allTablesReady: false,
-        message: 'Supabase did not respond to the connection probe; table checks were skipped.',
+        message: connectionMessage,
       }
     }
 
@@ -136,7 +134,6 @@ export class SupabaseMigrationService {
     return {
       connected,
       url,
-      keyPreview: key ? `${key.substring(0, 14)}...${key.substring(key.length - 6)}` : 'not_configured',
       latencyMs,
       tables: tableStatus,
       allTablesReady: allReady,
@@ -144,137 +141,6 @@ export class SupabaseMigrationService {
     }
   }
 
-  async migrateAll() {
-    const client = getSupabaseClient(false)
-    if (!client) {
-      throw new Error('Supabase client is not available. Please check environment configuration.')
-    }
-
-    // Fail fast with an actionable message instead of attempting each table write
-    const status = await this.getStatus()
-    if (!status.connected) {
-      throw new Error(status.message || 'Supabase is not reachable; no records were written.')
-    }
-
-    const migrationReport: Record<string, { attempted: number; succeeded: number; error?: string }> = {}
-
-    // 1. Profiles
-    try {
-      const { data, error } = await withTimeout(
-        client.from('profiles').upsert(initialProfiles, { onConflict: 'id' }).select(),
-        8000,
-        'Profile sync'
-      )
-      
-      migrationReport.profiles = {
-        attempted: initialProfiles.length,
-        succeeded: error ? 0 : (data?.length || initialProfiles.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.profiles = { attempted: initialProfiles.length, succeeded: 0, error: err.message }
-    }
-
-    // 2. Properties
-    try {
-      const sanitizedProperties = initialProperties.map(p => {
-        const { profiles, ...rest } = p
-        return rest
-      })
-      const { data, error } = await withTimeout(
-        client.from('properties').upsert(sanitizedProperties, { onConflict: 'id' }).select(),
-        8000,
-        'Property sync'
-      )
-
-      migrationReport.properties = {
-        attempted: sanitizedProperties.length,
-        succeeded: error ? 0 : (data?.length || sanitizedProperties.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.properties = { attempted: initialProperties.length, succeeded: 0, error: err.message }
-    }
-
-    // 3. Reviews
-    try {
-      const { data, error } = await withTimeout(
-        client.from('reviews').upsert(initialReviews, { onConflict: 'id' }).select(),
-        8000,
-        'Review sync'
-      )
-
-      migrationReport.reviews = {
-        attempted: initialReviews.length,
-        succeeded: error ? 0 : (data?.length || initialReviews.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.reviews = { attempted: initialReviews.length, succeeded: 0, error: err.message }
-    }
-
-    // 4. Platform Settings
-    try {
-      const { data, error } = await withTimeout(
-        client.from('platform_settings').upsert(initialPlatformSettings, { onConflict: 'key' }).select(),
-        8000,
-        'Platform settings sync'
-      )
-
-      migrationReport.platform_settings = {
-        attempted: initialPlatformSettings.length,
-        succeeded: error ? 0 : (data?.length || initialPlatformSettings.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.platform_settings = { attempted: initialPlatformSettings.length, succeeded: 0, error: err.message }
-    }
-
-    // 5. Notification Logs
-    try {
-      const { data, error } = await withTimeout(
-        client.from('notification_logs').upsert(initialNotificationLogs, { onConflict: 'id' }).select(),
-        8000,
-        'Notification sync'
-      )
-
-      migrationReport.notification_logs = {
-        attempted: initialNotificationLogs.length,
-        succeeded: error ? 0 : (data?.length || initialNotificationLogs.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.notification_logs = { attempted: initialNotificationLogs.length, succeeded: 0, error: err.message }
-    }
-
-    // 6. Audit Logs
-    try {
-      const { data, error } = await withTimeout(
-        client.from('audit_logs').upsert(initialAuditLogs, { onConflict: 'id' }).select(),
-        8000,
-        'Audit log sync'
-      )
-
-      migrationReport.audit_logs = {
-        attempted: initialAuditLogs.length,
-        succeeded: error ? 0 : (data?.length || initialAuditLogs.length),
-        error: error?.message,
-      }
-    } catch (err: any) {
-      migrationReport.audit_logs = { attempted: initialAuditLogs.length, succeeded: 0, error: err.message }
-    }
-
-    const totalAttempted = Object.values(migrationReport).reduce((acc, curr) => acc + curr.attempted, 0)
-    const totalSucceeded = Object.values(migrationReport).reduce((acc, curr) => acc + curr.succeeded, 0)
-
-    return {
-      success: totalSucceeded > 0,
-      totalAttempted,
-      totalSucceeded,
-      timestamp: new Date().toISOString(),
-      report: migrationReport,
-    }
-  }
 }
 
 export const supabaseMigrationService = new SupabaseMigrationService()

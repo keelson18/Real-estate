@@ -18,12 +18,22 @@ import {
   XCircle,
   RefreshCw,
   Edit3,
-  Zap,
   AlertCircle
 } from 'lucide-react'
 import { useAuth } from '../contexts/AuthContext'
-import { authApi } from '../services/api'
+import { supabase } from '../lib/supabase'
 import ThemeToggle from '../components/ThemeToggle'
+
+function getEmailRequestErrorMessage(error, fallback) {
+  const message = typeof error?.message === 'string' ? error.message : ''
+  const code = typeof error?.code === 'string' ? error.code : ''
+
+  if (error?.status === 429 || /rate.?limit|too many requests/i.test(`${message} ${code}`)) {
+    return 'Too many verification emails have been requested recently. Please wait before trying again. If this keeps happening, contact support.'
+  }
+
+  return message || fallback
+}
 
 export default function Register() {
   const [step, setStep] = useState('form') // 'form' | 'otp' | 'success'
@@ -44,13 +54,11 @@ export default function Register() {
   
   // OTP state
   const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
-  const [otpPreview, setOtpPreview] = useState('')
   const [deliveryInfo, setDeliveryInfo] = useState(null)
   const [countdown, setCountdown] = useState(60)
-  const [verificationToken, setVerificationToken] = useState('')
   const otpInputsRef = useRef([])
 
-  const { signUp } = useAuth()
+  const { refreshProfile } = useAuth()
   const navigate = useNavigate()
 
   // Countdown timer for OTP resend
@@ -121,22 +129,20 @@ export default function Register() {
 
     setLoading(true)
     try {
-      const res = await authApi.sendOtp({
-        email: form.email,
-        name: form.name,
-        purpose: 'registration',
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error: signupError } = await supabase.auth.signUp({
+        email: form.email.trim().toLowerCase(),
+        password: form.password,
+        options: { data: { name: form.name.trim(), phone: form.phone, role: form.role } },
       })
-
-      if (res?.previewCode) {
-        setOtpPreview(res.previewCode)
-      }
-      setDeliveryInfo(res)
+      if (signupError) throw signupError
+      setDeliveryInfo({ requestAccepted: true })
 
       setCountdown(60)
       setOtpDigits(['', '', '', '', '', ''])
       setStep('otp')
     } catch (err) {
-      setError(err.message || 'Failed to dispatch verification email. Please try again.')
+      setError(getEmailRequestErrorMessage(err, 'Could not start signup. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -182,34 +188,21 @@ export default function Register() {
     otpInputsRef.current[focusIndex]?.focus()
   }
 
-  const handleAutofillPreview = () => {
-    if (!otpPreview) return
-    const digits = otpPreview.split('').slice(0, 6)
-    setOtpDigits(digits)
-    setError('')
-    otpInputsRef.current[5]?.focus()
-  }
-
   // Resend OTP
   const handleResendOtp = async () => {
     if (countdown > 0 || resending) return
     setError('')
     setResending(true)
     try {
-      const res = await authApi.sendOtp({
-        email: form.email,
-        name: form.name,
-        purpose: 'registration',
-      })
-      if (res?.previewCode) {
-        setOtpPreview(res.previewCode)
-      }
-      setDeliveryInfo(res)
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.resend({ type: 'signup', email: form.email.trim().toLowerCase() })
+      if (error) throw error
+      setDeliveryInfo({ requestAccepted: true })
       setCountdown(60)
       setOtpDigits(['', '', '', '', '', ''])
       otpInputsRef.current[0]?.focus()
     } catch (err) {
-      setError(err.message || 'Failed to resend code. Please try again.')
+      setError(getEmailRequestErrorMessage(err, 'Could not resend the verification code. Please try again.'))
     } finally {
       setResending(false)
     }
@@ -228,32 +221,15 @@ export default function Register() {
     setError('')
 
     try {
-      // 1. Verify code on backend
-      const verifyRes = await authApi.verifyOtp({
-        email: form.email,
-        code: fullCode,
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: form.email.trim().toLowerCase(),
+        token: fullCode,
+        type: 'signup',
       })
-
-      if (!verifyRes?.verified) {
-        throw new Error(verifyRes?.error || 'Invalid verification code')
-      }
-
-      const token = verifyRes.token || 'verified'
-      setVerificationToken(token)
-
-      // 2. Finalize account creation & profile
-      const { error: signUpError } = await signUp(
-        form.email,
-        form.password,
-        form.name,
-        form.phone,
-        form.role,
-        token
-      )
-
-      if (signUpError) {
-        throw new Error(signUpError)
-      }
+      if (error) throw error
+      if (!data?.user) throw new Error('Did not return a verified account.')
+      await refreshProfile()
 
       setStep('success')
     } catch (err) {
@@ -284,9 +260,6 @@ export default function Register() {
           <div className="flex flex-col">
             <span className="text-xl font-bold tracking-tight text-white flex items-center gap-1.5">
               XProperty
-              <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                PRO
-              </span>
             </span>
             <span className="text-xs text-neutral-400">Real Estate Marketplace</span>
           </div>
@@ -735,7 +708,7 @@ export default function Register() {
                     
                     <div className="flex items-center gap-2 mt-2">
                       <p className="text-sm text-neutral-400">
-                        We sent a 6-digit code to <strong className="text-neutral-200">{form.email}</strong>
+                        Verification email requested for <strong className="text-neutral-200">{form.email}</strong>
                       </p>
                       <button
                         type="button"
@@ -748,28 +721,11 @@ export default function Register() {
                     </div>
 
                     {/* Delivery Status Banner */}
-                    {deliveryInfo?.deliveredToInbox ? (
-                      <div className="mt-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs flex items-center justify-between gap-2.5">
+                    {deliveryInfo?.requestAccepted ? (
+                      <div className="mt-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/30 text-blue-200 text-xs flex items-center justify-between gap-2.5">
                         <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                          <span>
-                            {deliveryInfo.deliveryProvider === 'resend' 
-                              ? 'Dispatched to your inbox via Resend API.' 
-                              : deliveryInfo.deliveryProvider === 'smtp' 
-                              ? 'Dispatched to your inbox via SMTP.' 
-                              : 'Real verification email dispatched to live test mailbox.'}
-                          </span>
+                          <AlertCircle className="w-4 h-4 text-blue-400 shrink-0" />
                         </div>
-                        {deliveryInfo.previewUrl && (
-                          <a
-                            href={deliveryInfo.previewUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-500/30 font-medium transition text-[11px] underline"
-                          >
-                            Open Received Email ↗
-                          </a>
-                        )}
                       </div>
                     ) : (
                       <div className="mt-3 p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-neutral-300 text-xs flex items-center gap-2.5">
@@ -816,27 +772,6 @@ export default function Register() {
                       </div>
                     </div>
 
-                    {/* Preview / Sandbox Demo Helper Card */}
-                    {otpPreview && (
-                      <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-500/10 via-blue-500/10 to-indigo-500/10 border border-amber-500/30 flex items-center justify-between text-xs backdrop-blur-md">
-                        <div className="flex items-center gap-2">
-                          <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-                          <div>
-                            <span className="text-neutral-300 font-medium">Demo Dispatch OTP: </span>
-                            <span className="font-mono font-bold text-amber-300 tracking-wider text-sm px-1.5 py-0.5 rounded bg-neutral-900 border border-amber-500/30">
-                              {otpPreview}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={handleAutofillPreview}
-                          className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-semibold border border-amber-500/30 transition text-[11px] active:scale-95"
-                        >
-                          Autofill
-                        </button>
-                      </div>
-                    )}
 
                     {/* Submit Verification Button */}
                     <button

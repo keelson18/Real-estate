@@ -5,7 +5,6 @@ import { useToast } from '../../contexts/ToastContext'
 import { formatDateTime } from '../../lib/format'
 import { SkeletonCard } from '../../components/ui/Skeleton'
 import SystemStatusCard from '../../components/admin/SystemStatusCard'
-import DatabaseSyncCard from '../../components/admin/DatabaseSyncCard'
 
 const CATEGORY_ORDER = ['listings', 'notifications', 'contacts', 'billing', 'unrecognised']
 
@@ -185,7 +184,6 @@ export default function PlatformSettings() {
 
       <SystemStatusCard />
 
-      <DatabaseSyncCard />
 
       {loading && settings.length === 0 ? (
         <div className="space-y-4">

@@ -17,11 +17,8 @@ const SIZE_CLASSES = {
 }
 
 export default function Badge({ label, variant = 'slate', size = 'sm', className = '' }) {
-  return (
-    <span className={`inline-flex items-center font-semibold rounded-lg capitalize shadow-2xs ${VARIANT_CLASSES[variant] || VARIANT_CLASSES.slate} ${SIZE_CLASSES[size] || SIZE_CLASSES.sm} ${className}`}>
-      {label}
-    </span>
-  )
+  const colors = { blue: 'info', green: 'success', emerald: 'success', red: 'error', yellow: 'warning', orange: 'warning', teal: 'info', sky: 'info', violet: 'secondary', slate: 'default' }
+  return <Chip label={label} size={size === 'md' ? 'medium' : 'small'} color={colors[variant] || 'default'} variant="outlined" className={className} sx={{ textTransform: 'capitalize', fontWeight: 650, height: size === 'md' ? 28 : 23 }} />
 }
 
 // Pre-built semantic badges
@@ -46,3 +43,4 @@ export function TransactionBadge({ type }) {
 export function ChannelBadge({ channel }) {
   return <Badge label={channel ? channel.toUpperCase() : ''} variant={channel === 'sms' ? 'blue' : 'green'} size="sm" />
 }
+import { Chip } from '@mui/material'

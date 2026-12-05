@@ -63,29 +63,27 @@ export default function SystemStatusCard() {
     ? '—'
     : dataStore.remoteConnected
       ? 'Supabase PostgreSQL'
-      : 'Local data store'
+      : 'Supabase unavailable'
 
   const storageDetail = !dataStore
     ? ''
     : dataStore.remoteConnected
       ? 'Remote database connection is active.'
       : dataStore.remoteConfigured
-        ? 'Supabase is configured but currently unreachable — requests are served from the local store.'
-        : 'No Supabase credentials configured — requests are served from the local store.'
+        ? 'Supabase is configured but currently unreachable. The server will not start without it.'
+        : 'Supabase server credentials are not configured.'
 
   const emailValue = !email
     ? '—'
-    : email.provider === 'resend'
-      ? 'Resend'
-      : email.provider === 'smtp'
-        ? 'SMTP'
-        : 'Not configured'
+    : email.providerConfigured
+      ? 'Supabase Auth'
+      : 'Not configured'
 
   const emailDetail = !email
     ? ''
-    : email.provider === 'resend' || email.provider === 'smtp'
-      ? 'Verification emails are delivered through the configured provider.'
-      : 'Verification codes are not emailed; delivery falls back to the local preview flow.'
+    : email.providerConfigured
+      ? 'Registration and recovery email delivery is managed in Supabase Auth.'
+      : 'Configure Supabase Auth email delivery for registration and recovery.'
 
   return (
     <section className="bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-100 dark:border-neutral-800 transition-colors">
@@ -143,13 +141,9 @@ export default function SystemStatusCard() {
             <StatusRow
               icon={ShieldCheck}
               label="Sessions"
-              value={`${auth?.tokenTtlDays ?? 7}-day signed tokens`}
-              detail={
-                auth?.signingSecretConfigured
-                  ? `Signing secret configured. Verification codes ${auth?.otpPreviewEnabled ? 'are' : 'are not'} returned in API responses.`
-                  : 'No signing secret configured — an ephemeral key is used and sessions end when the server restarts.'
-              }
-              tone={auth?.signingSecretConfigured ? 'ok' : 'warn'}
+              value={auth?.provider || 'Supabase Auth'}
+              detail="Client sessions are issued and validated by Supabase Auth."
+              tone="ok"
             />
             <StatusRow
               icon={Server}

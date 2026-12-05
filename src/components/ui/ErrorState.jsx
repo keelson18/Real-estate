@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertCircle, RefreshCw, WifiOff, SearchX, ArrowLeft } from 'lucide-react'
+import { Alert, Box, Button, Paper, Typography } from '@mui/material'
 
 export function ErrorState({
   title = 'Unable to load content',
@@ -14,66 +15,51 @@ export function ErrorState({
 
   if (compact) {
     return (
-      <div className={`p-6 bg-rose-50/60 dark:bg-rose-950/30 border border-rose-100 dark:border-rose-900/40 rounded-2xl text-center ${className}`}>
-        <div className="w-10 h-10 bg-rose-100 dark:bg-rose-900/50 text-rose-600 dark:text-rose-400 rounded-xl flex items-center justify-center mx-auto mb-3">
-          <Icon className="w-5 h-5" />
-        </div>
-        <h4 className="text-sm font-semibold text-neutral-900 dark:text-white mb-1">{title}</h4>
-        <p className="text-xs text-neutral-500 dark:text-neutral-400 max-w-sm mx-auto mb-4">{message}</p>
-        {onRetry && (
-          <button
-            onClick={onRetry}
-            className="inline-flex items-center gap-1.5 px-4 py-2 bg-white dark:bg-neutral-800 hover:bg-neutral-50 dark:hover:bg-neutral-750 text-neutral-800 dark:text-neutral-200 text-xs font-semibold rounded-xl border border-neutral-200 dark:border-neutral-700 shadow-xs transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            {retryLabel}
-          </button>
-        )}
-      </div>
+      <Alert severity="error" icon={<Icon size={20} />} className={className} sx={{ display: 'block', textAlign: 'center', borderRadius: 3, '& .MuiAlert-icon': { justifyContent: 'center' } }}>
+        <Typography variant="subtitle2" fontWeight={700}>{title}</Typography>
+        <Typography variant="body2" sx={{ my: 1 }}>{message}</Typography>
+        {onRetry && <Button size="small" variant="outlined" onClick={onRetry} startIcon={<RefreshCw size={15} />}>{retryLabel}</Button>}
+      </Alert>
     )
   }
 
   return (
-    <div className={`py-16 px-6 text-center max-w-lg mx-auto ${className}`}>
-      <div className="w-16 h-16 bg-rose-50 dark:bg-rose-950/50 border border-rose-100 dark:border-rose-900/50 text-rose-500 dark:text-rose-400 rounded-3xl flex items-center justify-center mx-auto mb-5 shadow-xs">
-        <Icon className="w-8 h-8" />
-      </div>
-      <h3 className="text-xl font-bold text-neutral-900 dark:text-white mb-2">{title}</h3>
-      <p className="text-sm text-neutral-500 dark:text-neutral-400 mb-6 leading-relaxed">{message}</p>
+    <Box className={className} sx={{ py: 8, px: 3, textAlign: 'center', maxWidth: 520, mx: 'auto' }}>
+      <Box sx={{ width: 64, height: 64, bgcolor: 'error.light', color: 'error.dark', borderRadius: 4, display: 'grid', placeItems: 'center', mx: 'auto', mb: 2.5 }}><Icon size={30} /></Box>
+      <Typography variant="h5" fontWeight={750} gutterBottom>{title}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3, lineHeight: 1.7 }}>{message}</Typography>
       {onRetry && (
-        <button
+        <Button
           onClick={onRetry}
-          className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 active:scale-[.98] text-white text-sm font-semibold rounded-xl transition shadow-lg shadow-blue-500/20"
+          variant="contained"
+          startIcon={<RefreshCw size={16} />}
         >
-          <RefreshCw className="w-4 h-4" />
           {retryLabel}
-        </button>
+        </Button>
       )}
-    </div>
+    </Box>
   )
 }
 
 export function PropertyGridError({ onRetry, error, title = 'Failed to load properties' }) {
   return (
-    <div className="bg-white dark:bg-neutral-900 rounded-3xl border border-neutral-200/80 dark:border-neutral-800 p-8 sm:p-12 text-center my-6 shadow-sm">
-      <div className="w-14 h-14 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-rose-100 dark:border-rose-900/50">
-        <WifiOff className="w-7 h-7" />
-      </div>
-      <h3 className="text-lg font-bold text-neutral-900 dark:text-white mb-1.5">{title}</h3>
-      <p className="text-sm text-neutral-500 dark:text-neutral-400 max-w-md mx-auto mb-6 leading-relaxed">
+    <Paper variant="outlined" sx={{ p: { xs: 4, sm: 6 }, textAlign: 'center', my: 3, borderRadius: 4 }}>
+      <Box sx={{ width: 56, height: 56, bgcolor: 'error.light', color: 'error.dark', borderRadius: 3, display: 'grid', placeItems: 'center', mx: 'auto', mb: 2 }}><WifiOff size={27} /></Box>
+      <Typography variant="h6" fontWeight={750} gutterBottom>{title}</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460, mx: 'auto', mb: 3, lineHeight: 1.7 }}>
         {error || 'We could not fetch the latest property listings from the server. This may be due to a temporary network disruption.'}
-      </p>
-      <div className="flex flex-wrap items-center justify-center gap-3">
+      </Typography>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1.5 }}>
         {onRetry && (
-          <button
+          <Button
             onClick={onRetry}
-            className="inline-flex items-center gap-2 px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl transition shadow-md shadow-blue-500/20 active:scale-[.98]"
+            variant="contained"
+            startIcon={<RefreshCw size={16} />}
           >
-            <RefreshCw className="w-4 h-4" />
             Reload Listings
-          </button>
+          </Button>
         )}
-      </div>
-    </div>
+      </Box>
+    </Paper>
   )
 }

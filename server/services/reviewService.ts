@@ -20,7 +20,8 @@ export class ReviewService {
       property_id: data.property_id,
       rating: data.rating,
       comment: data.comment,
-      is_verified_buyer: true,
+      // There is no completed purchase record to verify this review against.
+      is_verified_buyer: false,
       reviewer_name: reviewerName,
     })
 

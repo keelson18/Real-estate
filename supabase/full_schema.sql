@@ -41,7 +41,7 @@ CREATE POLICY "Users can insert own profile" ON profiles
 -- 2. PROPERTIES TABLE
 CREATE TABLE IF NOT EXISTS properties (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  owner_id uuid NOT NULL CONSTRAINT properties_owner_id_profiles_fkey REFERENCES public.profiles(id) ON DELETE CASCADE,
   title text NOT NULL,
   description text NOT NULL DEFAULT '',
   price numeric NOT NULL CHECK (price >= 0),
@@ -104,7 +104,7 @@ CREATE POLICY "Receiver can update read status" ON messages
 CREATE TABLE IF NOT EXISTS viewing_requests (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   property_id uuid NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  user_id uuid NOT NULL CONSTRAINT viewing_requests_user_id_profiles_fkey REFERENCES public.profiles(id) ON DELETE CASCADE,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'rejected')),
   notes text NOT NULL DEFAULT '',
   requested_date date,

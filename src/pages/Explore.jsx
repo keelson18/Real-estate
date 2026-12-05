@@ -20,6 +20,7 @@ import { PropertyGridError } from '../components/ui/ErrorState'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import { Box, Button, Chip, Container, IconButton, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
 export default function Explore({ defaultTransaction }) {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -84,7 +85,7 @@ export default function Explore({ defaultTransaction }) {
         return
       }
 
-      // 2. Resilient API service fallback
+      // 2. Use the API as a second Supabase-backed access path.
       const data = await propertiesApi.list({
         status: 'available',
         q: queryParams.q,
@@ -163,118 +164,82 @@ export default function Explore({ defaultTransaction }) {
     : 'Explore Properties'
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 transition-colors">
+    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', color: 'text.primary', transition: 'background-color .2s' }}>
       {/* Header Bar */}
-      <div className="bg-white dark:bg-neutral-900 border-b border-neutral-200/80 dark:border-neutral-800 py-6 transition-colors shadow-xs">
-        <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
+      <Paper square elevation={0} sx={{ borderBottom: 1, borderColor: 'divider', py: 3, bgcolor: 'background.paper' }}>
+        <Container maxWidth="xl">
           
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
             <div>
               <div className="flex items-center gap-2.5">
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
+                <Typography component="h1" variant="h4" fontWeight={800} sx={{ fontSize: { xs: '1.5rem', sm: '2rem' } }}>
                   {pageTitle}
-                </h1>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/60">
-                  <Database className="w-3 h-3 text-blue-500" />
-                  Supabase Backend
-                </span>
+                </Typography>
               </div>
-              <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
+              <Typography variant="body2" color="text.secondary" sx={{ mt: .5 }}>
                 Browse verified real estate listings with transparent pricing and direct owner contacts
-              </p>
+              </Typography>
             </div>
 
             {/* View Mode Toggle */}
             <div className="flex items-center gap-2 self-start sm:self-auto">
-              <div className="flex items-center bg-neutral-100 dark:bg-neutral-800 p-1 rounded-xl border border-neutral-200 dark:border-neutral-700">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('grid')}
-                  className={`p-2 rounded-lg text-xs font-medium transition ${
-                    viewMode === 'grid'
-                      ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                  }`}
-                  title="Grid View"
-                  aria-label="Grid View"
-                >
-                  <LayoutGrid className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className={`p-2 rounded-lg text-xs font-medium transition ${
-                    viewMode === 'list'
-                      ? 'bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white shadow-xs'
-                      : 'text-neutral-500 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white'
-                  }`}
-                  title="List View"
-                  aria-label="List View"
-                >
-                  <List className="w-4 h-4" />
-                </button>
-              </div>
+              <ToggleButtonGroup size="small" exclusive value={viewMode} onChange={(_, value) => value && setViewMode(value)} aria-label="View mode">
+                <ToggleButton value="grid" aria-label="Grid View"><LayoutGrid size={17} /></ToggleButton>
+                <ToggleButton value="list" aria-label="List View"><List size={17} /></ToggleButton>
+              </ToggleButtonGroup>
             </div>
           </div>
 
           {/* Search & Filter Bar */}
           <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 dark:text-neutral-500" />
-              <input
+            <TextField
+                fullWidth
+                size="small"
                 type="text"
                 value={filters.q}
                 onChange={e => updateFilter('q', e.target.value)}
                 placeholder="Search by title, neighborhood, or city..."
-                className="w-full pl-10 pr-4 py-2.5 bg-neutral-50 dark:bg-neutral-800/90 text-neutral-900 dark:text-white placeholder-neutral-400 dark:placeholder-neutral-500 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 transition text-sm"
+                InputProps={{ startAdornment: <Search size={17} style={{ marginRight: 10, color: 'var(--mui-palette-text-secondary)' }} /> }}
               />
-            </div>
 
-            <button
+            <Button
               type="button"
               onClick={() => setShowFilters(!showFilters)}
-              className={`flex items-center justify-center gap-2 px-4 py-2.5 border rounded-xl text-sm font-medium transition ${
-                showFilters || activeCount > 0
-                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300'
-                  : 'border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 bg-white dark:bg-neutral-900'
-              }`}
+              variant={showFilters || activeCount > 0 ? 'contained' : 'outlined'}
+              startIcon={<SlidersHorizontal size={17} />}
+              sx={{ minWidth: 130 }}
             >
-              <SlidersHorizontal className="w-4 h-4" />
-              <span>Filters</span>
+              Filters
               {activeCount > 0 && (
-                <span className="bg-blue-600 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center font-bold">
-                  {activeCount}
-                </span>
+                <Chip size="small" label={activeCount} sx={{ ml: 1, height: 22, bgcolor: 'rgba(255,255,255,.2)', color: 'inherit' }} />
               )}
-            </button>
+            </Button>
           </div>
 
           {/* Expanded Filters Panel */}
           {showFilters && (
-            <div className="mt-4 p-4 bg-neutral-50 dark:bg-neutral-800/60 rounded-2xl border border-neutral-200 dark:border-neutral-700 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4 animate-in fade-in duration-200">
+            <Paper variant="outlined" sx={{ mt: 2, p: 2, bgcolor: 'action.hover', borderRadius: 3, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)', lg: 'repeat(6, 1fr)' }, gap: 2 }}>
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   Transaction
-                </label>
-                <select
+                </Typography>
+                <TextField select fullWidth size="small" SelectProps={{ native: true }}
                   value={filters.transactionType}
                   onChange={e => updateFilter('transactionType', e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="">All Transactions</option>
                   <option value="sale">For Sale</option>
                   <option value="rent">For Rent</option>
-                </select>
+                </TextField>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   Property Type
-                </label>
-                <select
+                </Typography>
+                <TextField select fullWidth size="small" SelectProps={{ native: true }}
                   value={filters.propertyType}
                   onChange={e => updateFilter('propertyType', e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="">All Types</option>
                   <option value="house">House</option>
@@ -282,61 +247,57 @@ export default function Explore({ defaultTransaction }) {
                   <option value="land">Land</option>
                   <option value="shop">Shop / Retail</option>
                   <option value="office">Office Space</option>
-                </select>
+                </TextField>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   City
-                </label>
-                <input
+                </Typography>
+                <TextField fullWidth size="small"
                   type="text"
                   value={filters.city}
                   onChange={e => updateFilter('city', e.target.value)}
                   placeholder="e.g. Austin"
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   Min Price ($)
-                </label>
-                <input
+                </Typography>
+                <TextField fullWidth size="small"
                   type="number"
                   value={filters.minPrice}
                   onChange={e => updateFilter('minPrice', e.target.value)}
                   placeholder="0"
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   Max Price ($)
-                </label>
-                <input
+                </Typography>
+                <TextField fullWidth size="small"
                   type="number"
                   value={filters.maxPrice}
                   onChange={e => updateFilter('maxPrice', e.target.value)}
                   placeholder="Any"
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-1">
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
                   Sort Order
-                </label>
-                <select
+                </Typography>
+                <TextField select fullWidth size="small" SelectProps={{ native: true }}
                   value={filters.sortBy}
                   onChange={e => updateFilter('sortBy', e.target.value)}
-                  className="w-full px-3 py-2 border border-neutral-200 dark:border-neutral-700 rounded-xl text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
                 >
                   <option value="newest">Newest First</option>
                   <option value="price_asc">Price: Low to High</option>
                   <option value="price_desc">Price: High to Low</option>
-                </select>
+                </TextField>
               </div>
 
               {activeCount > 0 && (
@@ -350,11 +311,11 @@ export default function Explore({ defaultTransaction }) {
                   </button>
                 </div>
               )}
-            </div>
+            </Paper>
           )}
 
-        </div>
-      </div>
+        </Container>
+      </Paper>
 
       {/* Main Results Grid Container */}
       <div className="max-w-7xl 2xl:max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 py-8">
@@ -447,6 +408,6 @@ export default function Explore({ defaultTransaction }) {
         </ErrorBoundary>
 
       </div>
-    </div>
+    </Box>
   )
 }

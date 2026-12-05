@@ -118,23 +118,3 @@ SELECT
   ROUND(AVG(rating)::numeric, 1)       AS avg_rating
 FROM reviews
 GROUP BY reviewee_id;
-
--- ─── 4. Re-seed demo reviews (post recreate) ─────────────────────────────────
-INSERT INTO reviews (reviewee_id, reviewer_id, reviewer_name, reviewer_email, reviewer_phone, rating, comment, created_at)
-VALUES
-  ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000011', 'Marcus Williams',  'marcus.w@outlook.com',    '+1 212 555 0102', 5, 'Sarah was incredibly responsive and the property was exactly as described. Highly recommend!', now() - interval '30 days'),
-  ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000013', 'James Carter',     'jcarter@protonmail.com',  '+1 713 555 0104', 4, 'Good experience overall. Quick replies and transparent about the property details.', now() - interval '60 days'),
-  ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000017', 'David Kim',        'david.kim@icloud.com',    '+1 503 555 0108', 5, 'Priya was an amazing landlord. The apartment was spotless and move-in ready.', now() - interval '45 days'),
-  ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000018', 'Fatima Al-Hassan', 'fatima.ah@gmail.com',     '+1 214 555 0109', 4, 'Very professional. The property photos matched reality and all questions answered promptly.', now() - interval '15 days'),
-  ('00000000-0000-0000-0000-000000000019', '00000000-0000-0000-0000-000000000011', 'Marcus Williams',  'marcus.w@outlook.com',    '+1 212 555 0102', 5, 'Robert made the whole process seamless. Outstanding communication throughout.', now() - interval '10 days'),
-  ('00000000-0000-0000-0000-000000000019', '00000000-0000-0000-0000-000000000013', 'James Carter',     'jcarter@protonmail.com',  '+1 713 555 0104', 3, 'Property was good but minor maintenance issues were slow to resolve.', now() - interval '20 days'),
-  ('00000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000017', 'Elena Vasquez',    'elena.vasquez@hotmail.com','+1 206 555 0107', 5, 'Elena was fantastic — flexible scheduling, honest about everything.', now() - interval '5 days')
-ON CONFLICT (reviewer_id, reviewee_id) DO NOTHING;
-
--- ─── 5. Demo seller_contact_reveals ──────────────────────────────────────────
-INSERT INTO seller_contact_reveals (seller_id, buyer_id, property_id, buyer_name, buyer_email, buyer_phone, revealed_at)
-VALUES
-  ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000011', NULL, 'Marcus Williams',  'marcus.w@outlook.com',  '+1 212 555 0102', now() - interval '2 hours'),
-  ('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000013', NULL, 'James Carter',     'jcarter@protonmail.com','+1 713 555 0104', now() - interval '5 hours'),
-  ('00000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000017', NULL, 'David Kim',        'david.kim@icloud.com',  '+1 503 555 0108', now() - interval '1 day')
-ON CONFLICT (seller_id, buyer_id, property_id) DO NOTHING;

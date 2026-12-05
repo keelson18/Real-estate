@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   KeyRound,
@@ -8,35 +8,23 @@ import {
   EyeOff,
   ArrowLeft,
   ArrowRight,
-  ShieldCheck,
   CheckCircle2,
   AlertCircle,
   RefreshCw,
-  Clock,
   Sparkles,
-  Zap,
   Home
 } from 'lucide-react'
-import { authApi } from '../services/api'
+import { supabase } from '../lib/supabase'
 import { useAuth } from '../contexts/AuthContext'
 import ThemeToggle from '../components/ThemeToggle'
 
 export default function ForgotPassword() {
-  const [step, setStep] = useState('email') // 'email' | 'otp' | 'new-password' | 'success'
+  const [step, setStep] = useState('email') // 'email' | 'new-password' | 'success'
   const [email, setEmail] = useState('')
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showNewPassword, setShowNewPassword] = useState(false)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false)
-  const [resetToken, setResetToken] = useState('')
-
-  // OTP State
-  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', ''])
-  const otpInputsRef = useRef([])
-  const [otpPreview, setOtpPreview] = useState(null)
-  const [deliveryInfo, setDeliveryInfo] = useState(null)
-  const [countdown, setCountdown] = useState(0)
-  const [resending, setResending] = useState(false)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -45,18 +33,18 @@ export default function ForgotPassword() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
 
-  // Countdown timer effect
   useEffect(() => {
-    let timer
-    if (countdown > 0) {
-      timer = setInterval(() => {
-        setCountdown(prev => (prev <= 1 ? 0 : prev - 1))
-      }, 1000)
-    }
-    return () => clearInterval(timer)
-  }, [countdown])
+    if (!supabase?.auth) return
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setStep('new-password')
+        setSuccessMsg('Identity verified. Choose your new password.')
+      }
+    })
+    return () => data?.subscription?.unsubscribe()
+  }, [])
 
-  // Step 1: Send Reset OTP
+  // Step 1: Send reset link
   const handleSendResetOtp = async (e) => {
     e?.preventDefault?.()
     if (!email || !email.includes('@')) {
@@ -69,128 +57,14 @@ export default function ForgotPassword() {
     setLoading(true)
 
     try {
-      const res = await authApi.sendOtp({
-        email: email.trim().toLowerCase(),
-        purpose: 'password_reset',
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo: `${window.location.origin}/forgot-password`,
       })
-
-      if (res?.success === false) {
-        setError(res.error || 'Failed to dispatch reset code.')
-        setLoading(false)
-        return
-      }
-
-      setDeliveryInfo(res)
-      setOtpPreview(res.previewCode || null)
-      setCountdown(res.expiresInSeconds ? Math.min(res.expiresInSeconds, 60) : 60)
-      setStep('otp')
-      setSuccessMsg(res.message || 'Verification code sent to your email.')
-      setTimeout(() => {
-        otpInputsRef.current[0]?.focus()
-      }, 100)
+      if (error) throw error
+      setSuccessMsg('If this address has an account, Supabase will send a password reset link.')
     } catch (err) {
-      setError(err.message || 'Failed to send reset code. Please try again.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  // Resend OTP
-  const handleResendOtp = async () => {
-    if (countdown > 0 || resending) return
-    setResending(true)
-    setError('')
-    try {
-      const res = await authApi.sendOtp({
-        email: email.trim().toLowerCase(),
-        purpose: 'password_reset',
-      })
-      if (res?.success === false) {
-        setError(res.error || 'Failed to resend code.')
-      } else {
-        setDeliveryInfo(res)
-        setOtpPreview(res.previewCode || null)
-        setCountdown(60)
-        setSuccessMsg('A new verification code has been dispatched.')
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to resend code.')
-    } finally {
-      setResending(false)
-    }
-  }
-
-  // OTP Input Changes
-  const handleOtpChange = (index, value) => {
-    const cleanVal = value.replace(/\D/g, '')
-    if (!cleanVal && value !== '') return
-
-    const newDigits = [...otpDigits]
-
-    if (cleanVal.length > 1) {
-      const pasted = cleanVal.slice(0, 6).split('')
-      pasted.forEach((d, i) => {
-        if (i < 6) newDigits[i] = d
-      })
-      setOtpDigits(newDigits)
-      const nextIdx = Math.min(pasted.length, 5)
-      otpInputsRef.current[nextIdx]?.focus()
-      return
-    }
-
-    newDigits[index] = cleanVal
-    setOtpDigits(newDigits)
-
-    if (cleanVal && index < 5) {
-      otpInputsRef.current[index + 1]?.focus()
-    }
-  }
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace') {
-      if (!otpDigits[index] && index > 0) {
-        const newDigits = [...otpDigits]
-        newDigits[index - 1] = ''
-        setOtpDigits(newDigits)
-        otpInputsRef.current[index - 1]?.focus()
-      }
-    } else if (e.key === 'ArrowLeft' && index > 0) {
-      otpInputsRef.current[index - 1]?.focus()
-    } else if (e.key === 'ArrowRight' && index < 5) {
-      otpInputsRef.current[index + 1]?.focus()
-    }
-  }
-
-  // Step 2: Verify OTP
-  const handleVerifyOtp = async (e) => {
-    e?.preventDefault?.()
-    const fullCode = otpDigits.join('')
-    if (fullCode.length !== 6) {
-      setError('Please enter the full 6-digit verification code.')
-      return
-    }
-
-    setError('')
-    setSuccessMsg('')
-    setLoading(true)
-
-    try {
-      const res = await authApi.verifyOtp({
-        email: email.trim().toLowerCase(),
-        code: fullCode,
-      })
-
-      if (!res?.verified) {
-        setError(res?.error || 'Invalid or expired code.')
-        setLoading(false)
-        return
-      }
-
-      setResetToken(res.token)
-      setStep('new-password')
-      setSuccessMsg('Identity verified! Please set your new password.')
-    } catch (err) {
-      setError(err.message || 'Verification failed. Please check the code and try again.')
+      setError(err.message || 'Failed to send the reset link. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -213,13 +87,10 @@ export default function ForgotPassword() {
     setLoading(true)
 
     try {
-      const res = await authApi.resetPassword({
-        email: email.trim().toLowerCase(),
-        newPassword,
-        token: resetToken,
-      })
-
-      setSuccessMsg(res?.message || 'Password successfully reset!')
+      if (!supabase?.auth) throw new Error('Supabase authentication is not configured.')
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) throw error
+      setSuccessMsg('Password successfully reset!')
       setStep('success')
 
       // Automatically sign the user in with new credentials
@@ -299,7 +170,7 @@ export default function ForgotPassword() {
                   Forgot Password?
                 </h1>
                 <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mb-6 leading-relaxed">
-                  Enter your account email address. We will verify your account and send a 6-digit one-time password (OTP) to securely reset your credentials.
+                  Enter your account email address. If an account exists, we will email you a secure password reset link.
                 </p>
 
                 <form onSubmit={handleSendResetOtp} className="space-y-4">
@@ -328,128 +199,11 @@ export default function ForgotPassword() {
                     {loading ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Sending verification code...</span>
+                        <span>Sending reset link...</span>
                       </>
                     ) : (
                       <>
-                        <span>Send Verification Code</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </>
-                    )}
-                  </button>
-                </form>
-              </div>
-            )}
-
-            {/* STEP 2: Enter OTP */}
-            {step === 'otp' && (
-              <div>
-                <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-4">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <h1 className="text-xl sm:text-2xl font-bold text-neutral-900 dark:text-white mb-2">
-                  Verify 6-Digit Code
-                </h1>
-                <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mb-6 leading-relaxed">
-                  We sent a 6-digit verification code to <strong className="text-neutral-800 dark:text-neutral-200 font-semibold">{email}</strong>.
-                </p>
-
-                {/* Instant code preview helper for demo */}
-                {deliveryInfo?.previewUrl && (
-                  <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 flex items-center justify-between text-xs">
-                    <span className="text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      Email sent to live mailbox
-                    </span>
-                    <a
-                      href={deliveryInfo.previewUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
-                    >
-                      Open Received Email ↗
-                    </a>
-                  </div>
-                )}
-
-                {otpPreview && (
-                  <div className="mb-5 p-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-900/60 flex items-center justify-between">
-                    <div className="flex items-center gap-2 text-xs text-blue-700 dark:text-blue-300">
-                      <Zap className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                      <span>Demo OTP: <strong className="font-mono tracking-widest font-bold">{otpPreview}</strong></span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const digits = otpPreview.split('')
-                        setOtpDigits(digits)
-                        otpInputsRef.current[5]?.focus()
-                      }}
-                      className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                    >
-                      Autofill
-                    </button>
-                  </div>
-                )}
-
-                <form onSubmit={handleVerifyOtp} className="space-y-6">
-                  {/* 6-Digit Input Grid */}
-                  <div className="flex justify-between gap-2">
-                    {otpDigits.map((digit, idx) => (
-                      <input
-                        key={idx}
-                        ref={(el) => (otpInputsRef.current[idx] = el)}
-                        type="text"
-                        inputMode="numeric"
-                        maxLength={1}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(idx, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(idx, e)}
-                        className="w-11 h-13 sm:w-12 sm:h-14 text-center text-xl sm:text-2xl font-bold rounded-xl border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white dark:focus:bg-neutral-900 transition"
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex items-center justify-between text-xs text-neutral-500 dark:text-neutral-400 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setStep('email')}
-                      className="hover:text-neutral-800 dark:hover:text-neutral-200 transition underline"
-                    >
-                      Change email
-                    </button>
-                    <div>
-                      {countdown > 0 ? (
-                        <span className="flex items-center gap-1 font-mono text-neutral-400">
-                          <Clock className="w-3 h-3" /> Resend in {countdown}s
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={handleResendOtp}
-                          disabled={resending}
-                          className="text-blue-600 dark:text-blue-400 font-semibold hover:underline flex items-center gap-1"
-                        >
-                          <RefreshCw className={`w-3 h-3 ${resending ? 'animate-spin' : ''}`} />
-                          Resend Code
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    disabled={loading || otpDigits.join('').length !== 6}
-                    className="w-full py-3 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20"
-                  >
-                    {loading ? (
-                      <>
-                        <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Verifying code...</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Verify & Continue</span>
+                        <span>Send Reset Link</span>
                         <ArrowRight className="w-4 h-4" />
                       </>
                     )}

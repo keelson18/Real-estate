@@ -43,26 +43,29 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
     const token = authHeader.slice('Bearer '.length).trim()
     if (!token) return next()
 
-    // 1. Server-issued session token (HMAC signed)
-    const session = verifySessionToken(token)
-    if (session) {
-      const { user, profile } = await resolveProfileUser(session.id, session)
-      if (!user) {
-        if (profile && profile.is_active === false) {
-          return res.status(403).json({
+    // Test fixture sessions are not accepted in production. Real client sessions
+    // are Supabase JWTs verified by Supabase Auth below.
+    if (process.env.NODE_ENV === 'test') {
+      const session = verifySessionToken(token)
+      if (session) {
+        const { user, profile } = await resolveProfileUser(session.id, session)
+        if (!user) {
+          if (profile && profile.is_active === false) {
+            return res.status(403).json({
+              success: false,
+              error: 'This account has been suspended. Please contact support.',
+              code: 'ACCOUNT_SUSPENDED',
+            })
+          }
+          return res.status(401).json({
             success: false,
-            error: 'This account has been suspended. Please contact support.',
-            code: 'ACCOUNT_SUSPENDED',
+            error: 'Your session is no longer valid. Please sign in again.',
+            code: 'SESSION_INVALID',
           })
         }
-        return res.status(401).json({
-          success: false,
-          error: 'Your session is no longer valid. Please sign in again.',
-          code: 'SESSION_INVALID',
-        })
+        req.user = user
+        return next()
       }
-      req.user = user
-      return next()
     }
 
     // 2. Supabase Auth JWT (signature verified remotely by Supabase)
@@ -89,7 +92,9 @@ export async function authMiddleware(req: AuthRequest, res: Response, next: Next
               id: user.id,
               email: user.email || '',
               name: (user.user_metadata?.name as string) || 'User',
-              role: ((user.user_metadata?.role as AuthenticatedUser['role']) || 'buyer'),
+              // User metadata is editable by the account holder. Never use it
+              // to grant privileged roles when the authoritative profile is absent.
+              role: 'buyer',
             }
             return next()
           }

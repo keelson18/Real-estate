@@ -12,8 +12,9 @@ function resolveCorsOptions(): CorsOptions {
     .map((origin) => origin.trim())
     .filter(Boolean)
 
-  // When no allow-list is configured, reflect the request origin (previous behaviour)
-  if (configured.length === 0) return { origin: true }
+  // The browser app is served from this origin, so cross-origin access should
+  // require an explicit allow-list (for example, a separately hosted mobile UI).
+  if (configured.length === 0) return { origin: false }
   return { origin: configured, credentials: false }
 }
 

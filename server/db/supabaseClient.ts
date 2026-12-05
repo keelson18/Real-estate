@@ -8,15 +8,10 @@ let checkingPromise: Promise<boolean> | null = null
 export function getRawSupabaseClient(): SupabaseClient | null {
   if (supabaseServerClient) return supabaseServerClient
 
-  const supabaseUrl = process.env.VITE_SUPABASE_URL || 
-                      process.env.SUPABASE_URL || 
-                      ''
-
-  const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || 
-                      process.env.VITE_SUPABASE_ANON_KEY || 
-                      process.env.SUPABASE_SERVICE_ROLE_KEY || 
-                      process.env.SUPABASE_ANON_KEY || 
-                      ''
+  const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || ''
+  // The server adapter executes authorization after validating the caller's
+  // Supabase JWT. Keep this privileged key server-only; never use VITE_ names.
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 
   if (supabaseUrl && supabaseKey && !supabaseUrl.includes('placeholder')) {
     try {
@@ -28,7 +23,7 @@ export function getRawSupabaseClient(): SupabaseClient | null {
       })
       console.log('Supabase client initialized for:', supabaseUrl)
     } catch (err) {
-      console.warn('Supabase client initialization notice:', err)
+    console.warn('Supabase client initialization notice:', err)
     }
   }
 
@@ -36,11 +31,11 @@ export function getRawSupabaseClient(): SupabaseClient | null {
 }
 
 /**
- * Fast non-blocking reachability check with a short 1.2s timeout
+ * Reachability check with a timeout that accommodates slower Supabase responses.
  */
 export async function checkSupabaseReachability(): Promise<boolean> {
   const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
-  const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || ''
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 
   if (!supabaseUrl || !supabaseKey || supabaseUrl.includes('placeholder')) {
     supabaseOnline = false
@@ -59,18 +54,25 @@ export async function checkSupabaseReachability(): Promise<boolean> {
     lastCheckTime = Date.now()
     try {
       const controller = new AbortController()
-      const timeoutId = setTimeout(() => controller.abort(), 1200)
-      const res = await fetch(`${supabaseUrl}/rest/v1/`, {
-        headers: { apikey: supabaseKey },
-        signal: controller.signal,
-      })
-      clearTimeout(timeoutId)
-      supabaseOnline = res.status < 500
+      const timeoutId = setTimeout(() => controller.abort(), 10000)
+      let res: Response
+      try {
+        res = await fetch(`${supabaseUrl}/rest/v1/`, {
+          headers: { apikey: supabaseKey },
+          signal: controller.signal,
+        })
+      } finally {
+        clearTimeout(timeoutId)
+      }
+      supabaseOnline = res.ok
       if (supabaseOnline) {
         console.log('Supabase database is reachable')
+      } else {
+        console.warn(`Supabase reachability check returned HTTP ${res.status}`)
       }
-    } catch (_) {
+    } catch (error) {
       supabaseOnline = false
+      console.warn('Supabase reachability check failed:', error instanceof Error ? error.message : error)
     } finally {
       checkingPromise = null
     }
@@ -90,12 +92,24 @@ export function isSupabaseOnline(): boolean {
  */
 export function getSupabaseClient(requireOnline = true): SupabaseClient | null {
   const client = getRawSupabaseClient()
-  if (!client) return null
+  if (!client) {
+    if (process.env.NODE_ENV === 'test') return null
+    throw new Error('Supabase server client is unavailable. Configure SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.')
+  }
 
   if (requireOnline && !supabaseOnline) {
-    // Avoid blocking requests with long timeouts when remote instance is sleeping/unreachable
-    return null
+    if (process.env.NODE_ENV === 'test') return null
+    throw new Error('Supabase is unavailable; database operations require the configured remote database.')
   }
 
   return client
+}
+
+export function validateSupabaseServerConfig(): void {
+  if (!process.env.SUPABASE_URL && !process.env.VITE_SUPABASE_URL) {
+    throw new Error('SUPABASE_URL is required for server database access.')
+  }
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY is required for server database access. Configure it in the server secret manager.')
+  }
 }
