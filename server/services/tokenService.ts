@@ -1,10 +1,11 @@
 import crypto from 'node:crypto'
+import type { UserRole } from '../config/roles'
 
 export interface SessionTokenPayload {
   id: string
   email: string
   name: string
-  role: 'buyer' | 'owner' | 'admin'
+  role: UserRole
   issuedAt: number
   expiresAt: number
 }
@@ -44,7 +45,7 @@ function sign(payloadSegment: string): string {
  * Issues a tamper-evident session token: v1.<payload>.<signature>
  */
 export function issueSessionToken(
-  user: { id: string; email: string; name: string; role: 'buyer' | 'owner' | 'admin' },
+  user: { id: string; email: string; name: string; role: UserRole },
   ttlMs: number = SESSION_TTL_MS
 ): string {
   const issuedAt = Date.now()

@@ -144,14 +144,20 @@ export default function Home() {
             </Paper>
           </Box>
           <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1, mt: 3 }}>
-            {['Houses', 'Apartments', 'Land', 'Offices', 'Shops'].map(type => (
+            {[
+              { value: 'house', label: 'Houses' },
+              { value: 'apartment', label: 'Apartments' },
+              { value: 'land', label: 'Land' },
+              { value: 'office', label: 'Offices' },
+              { value: 'shop', label: 'Shops' },
+            ].map(({ value, label }) => (
               <Button
-                key={type}
-                onClick={() => navigate(`/explore?type=${type.toLowerCase().replace('houses', 'house').replace('apartments', 'apartment').replace('offices', 'office').replace('shops', 'shop')}`)}
+                key={value}
+                onClick={() => navigate(`/explore?type=${value}`)}
                 variant="outlined"
                 sx={{ color: 'white', borderColor: 'rgba(255,255,255,.28)', bgcolor: 'rgba(255,255,255,.08)', '&:hover': { borderColor: 'white', bgcolor: 'rgba(255,255,255,.16)' } }}
               >
-                {type}
+                {label}
               </Button>
             ))}
           </Box>

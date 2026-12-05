@@ -1,6 +1,6 @@
 export type SettingType = 'boolean' | 'number' | 'select'
 
-export type SettingCategory = 'listings' | 'notifications' | 'billing' | 'contacts'
+export type SettingCategory = 'listings' | 'localization' | 'notifications' | 'billing' | 'contacts'
 
 export interface SettingOption {
   value: string
@@ -24,6 +24,7 @@ export interface PlatformSettingDefinition {
 
 export const SETTING_CATEGORY_LABELS: Record<SettingCategory, string> = {
   listings: 'Listings',
+  localization: 'Localization',
   notifications: 'Notifications',
   billing: 'Billing reference',
   contacts: 'Buyer contacts',
@@ -55,10 +56,46 @@ export const PLATFORM_SETTING_DEFINITIONS: PlatformSettingDefinition[] = [
     max: 50,
   },
   {
+    key: 'default_currency',
+    label: 'Default currency',
+    description: 'Currency applied to new listings when the client does not specify one.',
+    effect: 'Stored on new listings and used by the Ghana-first reference data.',
+    type: 'select',
+    category: 'localization',
+    defaultValue: 'GHS',
+    options: [{ value: 'GHS', label: 'Ghanaian cedi (GHS)' }],
+  },
+  {
+    key: 'default_area_unit',
+    label: 'Default area unit',
+    description: 'Unit used to interpret listing size when the client does not specify one.',
+    effect: 'Stored on new listings. Supported: sqm, sqft, acre, hectare.',
+    type: 'select',
+    category: 'localization',
+    defaultValue: 'sqm',
+    options: [
+      { value: 'sqm', label: 'Square metres' },
+      { value: 'sqft', label: 'Square feet' },
+      { value: 'acre', label: 'Acres' },
+      { value: 'hectare', label: 'Hectares' },
+    ],
+  },
+  {
+    key: 'in_app_notifications_enabled',
+    label: 'In-app notifications',
+    description: 'Record an in-app notification when a message or viewing request is created.',
+    effect: 'Creates a queued in-app notification entry. No external provider is contacted.',
+    type: 'boolean',
+    category: 'notifications',
+    defaultValue: true,
+  },
+  {
+    // Retained for backwards compatibility with existing deployments. The value
+    // now controls in-app notification logging; no SMS provider is configured.
     key: 'sms_notifications_enabled',
-    label: 'SMS notification log entries',
-    description: 'Record an SMS delivery log entry when a buyer requests a viewing.',
-    effect: 'Applied to the notification log for new viewing requests.',
+    label: 'Legacy SMS notification flag',
+    description: 'Deprecated alias for in-app notification logging. No SMS is sent.',
+    effect: 'Applied only when no in-app notification setting is stored.',
     type: 'boolean',
     category: 'notifications',
     defaultValue: true,
@@ -66,14 +103,14 @@ export const PLATFORM_SETTING_DEFINITIONS: PlatformSettingDefinition[] = [
   {
     key: 'featured_listing_fee',
     label: 'Featured listing fee',
-    description: 'Reference price for 30-day featured placement.',
+    description: 'Reference price for 30-day featured placement in the local currency.',
     effect: 'Reference value only — this application does not charge or collect fees.',
     type: 'number',
     category: 'billing',
-    defaultValue: 49.99,
+    defaultValue: 0,
     min: 0,
     max: 100000,
-    unit: '$',
+    unit: 'GHS',
   },
   {
     key: 'contact_reveal_mode',

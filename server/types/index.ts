@@ -1,14 +1,65 @@
+import type { UserRole } from '../config/roles'
+
+export type { UserRole }
+
+export interface Actor {
+  id: string
+  email: string
+  role: UserRole
+  name?: string
+  agency_id?: string
+}
+
+export type PropertyType =
+  | 'house'
+  | 'apartment'
+  | 'land'
+  | 'shop'
+  | 'office'
+  | 'warehouse'
+  | 'commercial'
+  | 'mixed_use'
+
+export type TransactionType = 'sale' | 'rent' | 'lease' | 'short_let'
+
+export type PropertyStatus =
+  | 'draft'
+  | 'pending'
+  | 'available'
+  | 'reserved'
+  | 'sold'
+  | 'rented'
+  | 'archived'
+
+export type RentalFrequency =
+  | 'daily'
+  | 'weekly'
+  | 'monthly'
+  | 'quarterly'
+  | 'semi_annual'
+  | 'annual'
+
+export type AreaUnit = 'sqm' | 'sqft' | 'acre' | 'hectare'
+
 export interface UserProfile {
   id: string
   name: string
   email: string
   phone?: string
-  role: 'buyer' | 'owner' | 'admin'
+  role: UserRole
   is_active: boolean
   is_verified?: boolean
   email_verified?: boolean
   created_at: string
   avatar_url?: string
+  /** Ghana region code or name; stored as text so the list remains configurable. */
+  region?: string
+  gps_address?: string
+  whatsapp?: string
+  agency_id?: string
+  verification_status?: 'unverified' | 'pending' | 'verified' | 'rejected'
+  verified_at?: string
+  notification_pref?: string
 }
 
 export interface Property {
@@ -17,17 +68,29 @@ export interface Property {
   title: string
   description: string
   price: number
-  transaction_type: 'sale' | 'rent'
-  property_type: 'house' | 'land' | 'shop' | 'office' | 'apartment'
+  transaction_type: TransactionType
+  property_type: PropertyType
   city: string
   area: string
+  region?: string
+  gps_address?: string
+  latitude?: number
+  longitude?: number
   size?: number
+  area_unit?: AreaUnit
   rooms?: number
+  bathrooms?: number
   images: string[]
-  status: 'available' | 'pending' | 'sold' | 'rented'
+  amenities?: string[]
+  rental_frequency?: RentalFrequency
+  currency?: string
+  status: PropertyStatus
   is_verified: boolean
   created_at: string
+  updated_at?: string
+  published_at?: string
   views_count?: number
+  agency_id?: string
   profiles?: Partial<UserProfile> & {
     avg_rating?: number | null
     review_count?: number
@@ -81,15 +144,20 @@ export interface Favorite {
   properties?: Property
 }
 
+export type NotificationChannel = 'sms' | 'email' | 'push' | 'in_app' | 'whatsapp'
+export type NotificationStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'skipped'
+
 export interface NotificationLog {
   id: string
   owner_id: string
   renter_id: string
   property_id?: string
   trigger_type: 'message' | 'view_request' | 'system'
-  channel: 'sms' | 'email' | 'push' | 'in_app'
+  channel: NotificationChannel
   message: string
-  status: 'sent' | 'failed' | 'delivered'
+  status: NotificationStatus
+  provider?: string
+  error?: string
   created_at: string
   owner_email?: string
   renter_email?: string
@@ -117,8 +185,9 @@ export interface PlatformSetting {
 export interface AuthenticatedUser {
   id: string
   email: string
-  role: 'buyer' | 'owner' | 'admin'
+  role: UserRole
   name: string
+  agency_id?: string
 }
 
 export interface EmailOtpRecord {
@@ -132,4 +201,3 @@ export interface EmailOtpRecord {
   purpose: 'registration' | 'email_verification' | 'password_reset'
   verification_token?: string
 }
-

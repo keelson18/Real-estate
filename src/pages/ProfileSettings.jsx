@@ -218,9 +218,9 @@ export default function ProfileSettings() {
                   onChange={e => update('notification_pref', e.target.value)}
                   className="w-full px-4 py-2.5 border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white transition text-sm"
                 >
-                  <option value="sms">SMS only</option>
-                  <option value="whatsapp">WhatsApp only</option>
-                  <option value="both">SMS & WhatsApp</option>
+                  <option value="in_app">In-app only</option>
+                  <option value="email">Email (when configured)</option>
+                  <option value="both">In-app & email</option>
                 </select>
               </div>
             </div>

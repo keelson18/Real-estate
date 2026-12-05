@@ -3,8 +3,13 @@ import { AuthRequest } from '../middleware/authMiddleware'
 import { adminService } from '../services/adminService'
 import { supabaseMigrationService } from '../services/supabaseMigrationService'
 import { badRequest } from '../utils/AppError'
+import { isUserRole } from '../config/roles'
+import { Actor } from '../types'
 
-const ASSIGNABLE_ROLES = ['buyer', 'owner', 'admin'] as const
+function actorFrom(req: AuthRequest): Actor {
+  const user = req.user!
+  return { id: user.id, email: user.email, role: user.role, name: user.name, agency_id: user.agency_id }
+}
 
 // Admin
 export async function getAdminStats(req: AuthRequest, res: Response, next: NextFunction) {
@@ -20,9 +25,11 @@ export async function verifyProperty(req: AuthRequest, res: Response, next: Next
   try {
     const id = req.params.id as string
     const { isVerified } = req.body
-    const adminId = req.user!.id
+    if (typeof isVerified !== 'boolean') {
+      throw badRequest('isVerified must be a boolean.', 'INVALID_VERIFICATION_STATE')
+    }
 
-    const updated = await adminService.verifyProperty(id, !!isVerified, adminId)
+    const updated = await adminService.verifyProperty(id, isVerified, actorFrom(req))
     res.json({ success: true, data: updated, message: isVerified ? 'Property verified' : 'Property unverified' })
   } catch (err) {
     next(err)
@@ -33,13 +40,12 @@ export async function updateUserRole(req: AuthRequest, res: Response, next: Next
   try {
     const id = req.params.id as string
     const { role } = req.body
-    const adminId = req.user!.id
 
-    if (!ASSIGNABLE_ROLES.includes(role)) {
-      throw badRequest(`Role must be one of: ${ASSIGNABLE_ROLES.join(', ')}.`, 'INVALID_ROLE')
+    if (!isUserRole(role)) {
+      throw badRequest('Invalid role supplied.', 'INVALID_ROLE')
     }
 
-    const updated = await adminService.updateUserRole(id, role, adminId)
+    const updated = await adminService.updateUserRole(id, role, actorFrom(req))
     res.json({ success: true, data: updated, message: `User role updated to ${role}.` })
   } catch (err) {
     next(err)
@@ -77,9 +83,8 @@ export async function updatePlatformSetting(req: AuthRequest, res: Response, nex
   try {
     const key = req.params.key as string
     const { value } = req.body
-    const adminId = req.user!.id
 
-    const updated = await adminService.updateSetting(key, value, adminId)
+    const updated = await adminService.updateSetting(key, value, actorFrom(req))
     res.json({ success: true, data: updated, message: 'Setting updated successfully.' })
   } catch (err) {
     next(err)
@@ -105,4 +110,3 @@ export async function getSupabaseStatus(req: AuthRequest, res: Response, next: N
     next(err)
   }
 }
-

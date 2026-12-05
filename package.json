@@ -15,7 +15,7 @@
     "supabase:demo-users": "node scripts/create-demo-users.mjs",
     "supabase:push:dry": "supabase db push --dry-run --remote",
     "supabase:push": "supabase db push --remote",
-    "test": "tsx --test tests/api.test.ts tests/auth.test.ts tests/supabaseMigration.test.ts",
+    "test": "tsx --test tests/api.test.ts tests/auth.test.ts tests/phase1.test.ts tests/supabaseMigration.test.ts",
     "electron:build": "node scripts/prepare-electron-config.mjs && electron-builder",
     "dist": "electron-builder"
   },

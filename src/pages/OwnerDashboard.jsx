@@ -8,7 +8,20 @@ import { getImageUrl } from '../lib/supabase'
 import { propertiesApi, viewingsApi, reviewsApi, messagesApi } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { formatCurrency, formatDate, relativeTime } from '../lib/format'
+import { formatCurrency, formatDate, relativeTime, rentalPeriodLabel } from '../lib/format'
+import {
+  AREA_UNITS,
+  AREA_UNIT_LABELS,
+  DEFAULT_AREA_UNIT,
+  DEFAULT_CURRENCY,
+  GHANA_REGIONS,
+  PROPERTY_TYPES,
+  PROPERTY_TYPE_LABELS,
+  RENTAL_FREQUENCIES,
+  RENTAL_FREQUENCY_LABELS,
+  TRANSACTION_TYPES,
+  TRANSACTION_TYPE_LABELS,
+} from '../lib/constants'
 import StatCard from '../components/ui/StatCard'
 import { StatusBadge, TransactionBadge } from '../components/ui/Badge'
 import EmptyState from '../components/ui/EmptyState'
@@ -33,6 +46,8 @@ export default function OwnerDashboard() {
   const [form, setForm] = useState({
     title: '', description: '', price: '', transaction_type: 'sale',
     property_type: 'house', city: '', area: '', size: '', rooms: '',
+    region: '', gps_address: '', bathrooms: '', area_unit: DEFAULT_AREA_UNIT,
+    rental_frequency: 'monthly', currency: DEFAULT_CURRENCY,
     imagePaths: [],
   })
 
@@ -72,12 +87,23 @@ export default function OwnerDashboard() {
 
   const openCreate = () => {
     setEditingProperty(null)
-    setForm({ title:'', description:'', price:'', transaction_type:'sale', property_type:'house', city:'', area:'', size:'', rooms:'', imagePaths:[] })
+    setForm({ title:'', description:'', price:'', transaction_type:'sale', property_type:'house', city:'', area:'', size:'', rooms:'', region:'', gps_address:'', bathrooms:'', area_unit:DEFAULT_AREA_UNIT, rental_frequency:'monthly', currency:DEFAULT_CURRENCY, imagePaths:[] })
     setShowForm(true)
   }
   const openEdit = (p) => {
     setEditingProperty(p)
-    setForm({ title:p.title, description:p.description, price:String(p.price), transaction_type:p.transaction_type, property_type:p.property_type, city:p.city, area:p.area, size:String(p.size), rooms:p.rooms!=null?String(p.rooms):'', imagePaths:p.images??[] })
+    setForm({
+      title:p.title, description:p.description, price:String(p.price),
+      transaction_type:p.transaction_type, property_type:p.property_type,
+      city:p.city, area:p.area, size:String(p.size),
+      rooms:p.rooms!=null?String(p.rooms):'',
+      region:p.region ?? '', gps_address:p.gps_address ?? '',
+      bathrooms:p.bathrooms!=null?String(p.bathrooms):'',
+      area_unit:p.area_unit ?? DEFAULT_AREA_UNIT,
+      rental_frequency:p.rental_frequency ?? 'monthly',
+      currency:p.currency ?? DEFAULT_CURRENCY,
+      imagePaths:p.images??[],
+    })
     setShowForm(true)
   }
 
@@ -88,7 +114,14 @@ export default function OwnerDashboard() {
       price:parseFloat(form.price), transaction_type:form.transaction_type,
       property_type:form.property_type, city:form.city.trim(),
       area:form.area.trim(), size:parseFloat(form.size),
-      rooms:form.rooms?parseInt(form.rooms):null, images:form.imagePaths,
+      rooms:form.rooms?parseInt(form.rooms):null,
+      region: form.region || null,
+      gps_address: form.gps_address.trim() || null,
+      bathrooms: form.bathrooms ? parseInt(form.bathrooms) : null,
+      area_unit: form.area_unit,
+      rental_frequency: form.transaction_type === 'sale' ? null : form.rental_frequency,
+      currency: form.currency || DEFAULT_CURRENCY,
+      images:form.imagePaths,
       owner_id: user.id,
       owner_name: profile?.name,
     }
@@ -300,9 +333,12 @@ export default function OwnerDashboard() {
                     </div>
                     <div className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">{p.area}, {p.city}</div>
                     <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                      <span className="text-sm font-bold text-neutral-900 dark:text-white">{formatCurrency(p.price)}</span>
+                      <span className="text-sm font-bold text-neutral-900 dark:text-white">{formatCurrency(p.price, { currency: p.currency })}</span>
+                      {p.transaction_type !== 'sale' && p.rental_frequency && (
+                        <span className="text-xs text-neutral-400 dark:text-neutral-500">/{rentalPeriodLabel(p.rental_frequency)}</span>
+                      )}
                       <StatusBadge status={p.status}/><TransactionBadge type={p.transaction_type}/>
-                      <span className="text-xs text-neutral-400 dark:text-neutral-500 capitalize">{p.property_type}</span>
+                      <span className="text-xs text-neutral-400 dark:text-neutral-500">{PROPERTY_TYPE_LABELS[p.property_type] || p.property_type}</span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -481,14 +517,28 @@ export default function OwnerDashboard() {
                   <textarea value={form.description} onChange={e=>update('description',e.target.value)} rows={3}
                     className="w-full px-4 py-2.5 bg-white dark:bg-neutral-850 text-neutral-900 dark:text-white border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm resize-none"/>
                 </div>
-                {[{key:'price',label:'Price ($)',type:'number'},{key:'size',label:'Size (m²)',type:'number'},{key:'city',label:'City',type:'text'},{key:'area',label:'Area',type:'text'},{key:'rooms',label:'Rooms',type:'number'}].map(({key,label,type})=>(
+                {[
+                  {key:'price',label:'Price (GH₵)',type:'number'},
+                  {key:'size',label:'Size',type:'number'},
+                  {key:'city',label:'City',type:'text'},
+                  {key:'area',label:'Area / Neighbourhood',type:'text'},
+                  {key:'rooms',label:'Bedrooms',type:'number'},
+                  {key:'bathrooms',label:'Bathrooms',type:'number'},
+                  {key:'gps_address',label:'GhanaPost GPS (e.g. GA-184-6204)',type:'text'},
+                ].map(({key,label,type})=>(
                   <div key={key}>
                     <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">{label}</label>
-                    <input type={type} value={form[key]} onChange={e=>update(key,e.target.value)} required={key!=='rooms'}
+                    <input type={type} value={form[key]} onChange={e=>update(key,e.target.value)} required={['price','size','city','area'].includes(key)}
                       className="w-full px-4 py-2.5 bg-white dark:bg-neutral-850 text-neutral-900 dark:text-white border border-neutral-200 dark:border-neutral-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"/>
                   </div>
                 ))}
-                {[{key:'transaction_type',label:'Transaction',opts:[['sale','Sale'],['rent','Rent']]},{key:'property_type',label:'Type',opts:[['house','House'],['apartment','Apartment'],['land','Land'],['shop','Shop'],['office','Office']]}].map(({key,label,opts})=>(
+                {[
+                  {key:'region',label:'Region',opts:[['','Select region'],...GHANA_REGIONS.map(r=>[r.name,r.name])]},
+                  {key:'area_unit',label:'Area unit',opts:AREA_UNITS.map(u=>[u,AREA_UNIT_LABELS[u]])},
+                  {key:'transaction_type',label:'Transaction',opts:TRANSACTION_TYPES.map(t=>[t,TRANSACTION_TYPE_LABELS[t]])},
+                  {key:'property_type',label:'Type',opts:PROPERTY_TYPES.map(t=>[t,PROPERTY_TYPE_LABELS[t]])},
+                  ...(form.transaction_type !== 'sale' ? [{key:'rental_frequency',label:'Rent period',opts:RENTAL_FREQUENCIES.map(f=>[f,RENTAL_FREQUENCY_LABELS[f]])}] : []),
+                ].map(({key,label,opts})=>(
                   <div key={key}>
                     <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">{label}</label>
                     <select value={form[key]} onChange={e=>update(key,e.target.value)}

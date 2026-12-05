@@ -37,6 +37,33 @@ export const initialProfiles: UserProfile[] = [
     is_active: true,
     created_at: new Date(Date.now() - 30 * 86400000).toISOString(),
   },
+  {
+    id: 'usr-renter-01',
+    name: 'Rita Mensah',
+    email: 'renter@test.xproperty.local',
+    phone: '+233 24 000 0001',
+    role: 'renter',
+    is_active: true,
+    created_at: new Date(Date.now() - 20 * 86400000).toISOString(),
+  },
+  {
+    id: 'usr-agent-01',
+    name: 'Kwame Boateng',
+    email: 'agent@test.xproperty.local',
+    phone: '+233 24 000 0002',
+    role: 'agent',
+    is_active: true,
+    created_at: new Date(Date.now() - 18 * 86400000).toISOString(),
+  },
+  {
+    id: 'usr-superadmin-01',
+    name: 'Super Administrator',
+    email: 'superadmin@test.xproperty.local',
+    phone: '+233 24 000 0003',
+    role: 'super_admin',
+    is_active: true,
+    created_at: new Date(Date.now() - 120 * 86400000).toISOString(),
+  },
 ]
 
 export const initialProperties: Property[] = [

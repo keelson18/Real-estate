@@ -3,6 +3,14 @@ import { getSupabaseClient } from '../db/supabaseClient'
 import { dataStore } from '../db/dataStore'
 import { AuthenticatedUser } from '../types'
 import { verifySessionToken } from '../services/tokenService'
+import {
+  isUserRole,
+  hasAnyPermission,
+  hasPermission,
+  roleSatisfies,
+  type Permission,
+  type UserRole,
+} from '../config/roles'
 
 export interface AuthRequest extends Request {
   user?: AuthenticatedUser
@@ -17,7 +25,10 @@ async function resolveProfileUser(userId: string, fallback: { email?: string; na
     id: profile.id,
     email: profile.email || fallback.email || '',
     name: profile.name || fallback.name || 'User',
-    role: profile.role,
+    // Never trust an unrecognised role from storage; fail closed to the least
+    // privileged marketplace role.
+    role: isUserRole(profile.role) ? profile.role : 'buyer',
+    agency_id: profile.agency_id,
   }
   return { user, profile }
 }
@@ -125,12 +136,12 @@ export function requireAuth(req: AuthRequest, res: Response, next: NextFunction)
   next()
 }
 
-export function requireRole(...roles: Array<'buyer' | 'owner' | 'admin'>) {
+export function requireRole(...roles: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ success: false, error: 'Authentication required', code: 'UNAUTHENTICATED' })
     }
-    if (!roles.includes(req.user.role)) {
+    if (!roles.some((role) => roleSatisfies(req.user!.role, role))) {
       return res.status(403).json({
         success: false,
         error: `Forbidden. Role '${req.user.role}' is not authorized for this operation. Required: ${roles.join(', ')}`,
@@ -144,13 +155,13 @@ export function requireRole(...roles: Array<'buyer' | 'owner' | 'admin'>) {
 /**
  * Allows the authenticated owner of `paramName` through, or any of the listed roles.
  */
-export function requireSelfOrRole(paramName: string, ...roles: Array<'buyer' | 'owner' | 'admin'>) {
+export function requireSelfOrRole(paramName: string, ...roles: UserRole[]) {
   return (req: AuthRequest, res: Response, next: NextFunction) => {
     if (!req.user) {
       return res.status(401).json({ success: false, error: 'Authentication required', code: 'UNAUTHENTICATED' })
     }
     const targetId = String(req.params[paramName] ?? '')
-    if (req.user.id === targetId || roles.includes(req.user.role)) {
+    if (req.user.id === targetId || roles.some((role) => roleSatisfies(req.user!.role, role))) {
       return next()
     }
     return res.status(403).json({
@@ -158,5 +169,39 @@ export function requireSelfOrRole(paramName: string, ...roles: Array<'buyer' | '
       error: 'You do not have permission to access this resource.',
       code: 'FORBIDDEN',
     })
+  }
+}
+
+/** Requires a single granular permission derived from the authoritative role. */
+export function requirePermission(permission: Permission) {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, error: 'Authentication required', code: 'UNAUTHENTICATED' })
+    }
+    if (!hasPermission(req.user.role, permission)) {
+      return res.status(403).json({
+        success: false,
+        error: `Forbidden. This operation requires the '${permission}' permission.`,
+        code: 'FORBIDDEN',
+      })
+    }
+    next()
+  }
+}
+
+/** Requires at least one of the supplied permissions. */
+export function requireAnyPermission(...permissions: Permission[]) {
+  return (req: AuthRequest, res: Response, next: NextFunction) => {
+    if (!req.user) {
+      return res.status(401).json({ success: false, error: 'Authentication required', code: 'UNAUTHENTICATED' })
+    }
+    if (!hasAnyPermission(req.user.role, permissions)) {
+      return res.status(403).json({
+        success: false,
+        error: `Forbidden. This operation requires one of: ${permissions.join(', ')}.`,
+        code: 'FORBIDDEN',
+      })
+    }
+    next()
   }
 }

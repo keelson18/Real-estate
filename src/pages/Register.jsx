@@ -307,12 +307,12 @@ export default function Register() {
             {/* Dynamic Perks based on selected role */}
             <div className="bg-neutral-900/70 border border-neutral-800/80 rounded-2xl p-5 backdrop-blur-xl space-y-4 shadow-xl">
               <div className="text-xs font-bold uppercase tracking-wider text-neutral-400 flex items-center justify-between">
-                <span>Included with your {form.role === 'owner' ? 'Owner / Landlord' : 'Buyer / Renter'} account</span>
+                <span>Included with your {form.role === 'owner' ? 'Owner / Landlord' : form.role === 'agent' ? 'Agent' : form.role === 'renter' ? 'Renter' : 'Buyer'} account</span>
                 <span className="text-blue-400 font-semibold">100% Free</span>
               </div>
 
               <div className="space-y-3">
-                {form.role === 'buyer' ? (
+                {form.role === 'buyer' || form.role === 'renter' ? (
                   <>
                     <div className="flex items-start gap-3">
                       <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/30 flex items-center justify-center shrink-0 mt-0.5 text-blue-400">
@@ -440,8 +440,31 @@ export default function Register() {
                             )}
                           </div>
                           <div>
-                            <div className="text-sm font-bold text-white">Buyer / Renter</div>
-                            <div className="text-[11px] text-neutral-400 mt-0.5">Find & tour homes</div>
+                            <div className="text-sm font-bold text-white">Buyer</div>
+                            <div className="text-[11px] text-neutral-400 mt-0.5">Find a home to buy</div>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => update('role', 'renter')}
+                          className={`relative p-3 rounded-2xl border-2 text-left transition flex flex-col justify-between ${
+                            form.role === 'renter'
+                              ? 'border-blue-500 bg-blue-500/10 text-white shadow-md shadow-blue-500/10'
+                              : 'border-neutral-800 bg-neutral-950/50 text-neutral-400 hover:border-neutral-700 hover:text-neutral-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between w-full mb-1">
+                            <div className={`p-2 rounded-xl ${form.role === 'renter' ? 'bg-blue-500 text-white' : 'bg-neutral-800 text-neutral-400'}`}>
+                              <KeyRound className="w-4 h-4" />
+                            </div>
+                            {form.role === 'renter' && (
+                              <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-white">Renter</div>
+                            <div className="text-[11px] text-neutral-400 mt-0.5">Find a home to rent</div>
                           </div>
                         </button>
 
@@ -465,6 +488,29 @@ export default function Register() {
                           <div>
                             <div className="text-sm font-bold text-white">Property Owner</div>
                             <div className="text-[11px] text-neutral-400 mt-0.5">List & manage units</div>
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => update('role', 'agent')}
+                          className={`relative p-3 rounded-2xl border-2 text-left transition flex flex-col justify-between ${
+                            form.role === 'agent'
+                              ? 'border-blue-500 bg-blue-500/10 text-white shadow-md shadow-blue-500/10'
+                              : 'border-neutral-800 bg-neutral-950/50 text-neutral-400 hover:border-neutral-700 hover:text-neutral-300'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between w-full mb-1">
+                            <div className={`p-2 rounded-xl ${form.role === 'agent' ? 'bg-blue-500 text-white' : 'bg-neutral-800 text-neutral-400'}`}>
+                              <Building2 className="w-4 h-4" />
+                            </div>
+                            {form.role === 'agent' && (
+                              <div className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="text-sm font-bold text-white">Agent</div>
+                            <div className="text-[11px] text-neutral-400 mt-0.5">Manage client listings</div>
                           </div>
                         </button>
                       </div>
@@ -504,7 +550,7 @@ export default function Register() {
                             value={form.phone}
                             onChange={e => update('phone', e.target.value)}
                             required
-                            placeholder="+1 555 234 5678"
+                            placeholder="+233 24 123 4567"
                             className="w-full pl-10 pr-3.5 py-2.5 bg-neutral-950/70 text-white placeholder-neutral-500 border border-neutral-800 rounded-xl focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition text-sm"
                           />
                         </div>
@@ -839,7 +885,12 @@ export default function Register() {
                     </div>
                     <div className="flex items-center justify-between text-neutral-300">
                       <span>Account Type:</span>
-                      <span className="font-semibold text-blue-400 capitalize">{form.role === 'owner' ? 'Property Owner / Seller' : 'Buyer / Tenant'}</span>
+                      <span className="font-semibold text-blue-400">
+                        {form.role === 'owner' ? 'Property Owner / Seller'
+                          : form.role === 'agent' ? 'Agent'
+                          : form.role === 'renter' ? 'Renter / Tenant'
+                          : 'Buyer'}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-neutral-300">
                       <span>Status:</span>

@@ -20,7 +20,9 @@ const supabase = createClient(supabaseUrl, serviceRoleKey, {
 
 const accounts = [
   { email: 'demo.buyer@xproperty.test', name: 'Demo Buyer', role: 'buyer' },
+  { email: 'demo.renter@xproperty.test', name: 'Demo Renter', role: 'renter' },
   { email: 'demo.owner@xproperty.test', name: 'Demo Owner', role: 'owner' },
+  { email: 'demo.agent@xproperty.test', name: 'Demo Agent', role: 'agent' },
   { email: 'demo.admin@xproperty.test', name: 'Demo Admin', role: 'admin' },
 ]
 

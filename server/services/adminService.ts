@@ -1,12 +1,13 @@
 import { dataStore } from '../db/dataStore'
-import { AuditLog, NotificationLog, PlatformSetting, Property, UserProfile } from '../types'
+import { Actor, AuditLog, NotificationLog, PlatformSetting, Property, UserProfile, UserRole } from '../types'
 import { isSupabaseOnline } from '../db/supabaseClient'
 import {
   PLATFORM_SETTING_DEFINITIONS,
   getSettingDefinition,
   validateSettingValue,
 } from '../config/platformSettings'
-import { badRequest } from '../utils/AppError'
+import { badRequest, forbidden, notFound } from '../utils/AppError'
+import { canAssignRole, canManageAccount, isAdminRole, type UserRole as RoleType } from '../config/roles'
 
 export interface PlatformSettingView extends PlatformSetting {
   label: string
@@ -38,7 +39,9 @@ export class AdminService {
     const availableProperties = properties.filter((p) => p.status === 'available').length
     const totalUsers = users.length
     const ownersCount = users.filter((u) => u.role === 'owner').length
-    const buyersCount = users.filter((u) => u.role === 'buyer').length
+    const agentsCount = users.filter((u) => u.role === 'agent').length
+    const agenciesCount = users.filter((u) => u.role === 'agency').length
+    const buyersCount = users.filter((u) => u.role === 'buyer' || u.role === 'renter').length
     const activeUsers = users.filter((u) => u.is_active !== false).length
     const suspendedUsers = totalUsers - activeUsers
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
@@ -57,6 +60,8 @@ export class AdminService {
       suspendedUsers,
       newUsersThisWeek,
       ownersCount,
+      agentsCount,
+      agenciesCount,
       buyersCount,
       totalViewings: viewings.length,
       pendingViewings: viewings.filter((v) => v.status === 'pending').length,
@@ -64,16 +69,19 @@ export class AdminService {
       totalNotifications: notifLogs.length,
       failedNotifications: notifLogs.filter((n) => n.status === 'failed').length,
       recentAuditsCount: auditLogs.length,
-      notificationsSent: notifLogs.length,
+      notificationsSent: notifLogs.filter((n) => n.status === 'sent' || n.status === 'delivered').length,
     }
   }
 
-  async verifyProperty(propertyId: string, isVerified: boolean, adminId: string): Promise<Property | null> {
+  async verifyProperty(propertyId: string, isVerified: boolean, actor: Actor): Promise<Property | null> {
+    const existing = await dataStore.getPropertyById(propertyId)
+    if (!existing) throw notFound('Property not found.', 'PROPERTY_NOT_FOUND')
+
     const updated = await dataStore.updateProperty(propertyId, { is_verified: isVerified })
     if (updated) {
       await dataStore.logAudit({
-        actor_id: adminId,
-        actor_email: 'admin@xproperty.com',
+        actor_id: actor.id,
+        actor_email: actor.email,
         action: isVerified ? 'PROPERTY_VERIFIED' : 'PROPERTY_UNVERIFIED',
         target_type: 'property',
         target_id: propertyId,
@@ -83,15 +91,45 @@ export class AdminService {
     return updated
   }
 
-  async updateUserRole(userId: string, role: 'buyer' | 'owner' | 'admin', adminId: string): Promise<UserProfile | null> {
-    const updated = await dataStore.upsertProfile({ id: userId, role })
+  async updateUserRole(userId: string, role: unknown, actor: Actor): Promise<UserProfile | null> {
+    if (!canAssignRole(actor.role, role)) {
+      throw forbidden(`Your role cannot assign the '${String(role)}' role.`, 'ROLE_ASSIGNMENT_FORBIDDEN')
+    }
+    const nextRole = role as RoleType
+
+    const target = await dataStore.getProfile(userId)
+    if (!target) throw notFound('User not found.', 'USER_NOT_FOUND')
+    if (target.id === actor.id) {
+      throw badRequest('You cannot change your own role.', 'CANNOT_CHANGE_OWN_ROLE')
+    }
+    if (!canManageAccount(actor, target)) {
+      throw forbidden('You do not have permission to manage this account.', 'FORBIDDEN')
+    }
+    if (target.role === nextRole) return target
+
+    // Prevent locking the platform out of administrative access.
+    if (isAdminRole(target.role) && !isAdminRole(nextRole)) {
+      const profiles = await dataStore.listProfiles()
+      const remainingAdmins = profiles.filter(
+        (profile) => profile.id !== target.id && profile.is_active !== false && isAdminRole(profile.role)
+      )
+      if (remainingAdmins.length === 0) {
+        throw badRequest('The last active administrator cannot be demoted.', 'LAST_ADMIN_PROTECTED')
+      }
+      if (target.role === 'super_admin' && !remainingAdmins.some((profile) => profile.role === 'super_admin')) {
+        throw badRequest('The last super administrator cannot be demoted.', 'LAST_SUPER_ADMIN_PROTECTED')
+      }
+    }
+
+    const updated = await dataStore.updateProfileFields(userId, { role: nextRole as UserRole })
     await dataStore.logAudit({
-      actor_id: adminId,
-      actor_email: 'admin@xproperty.com',
+      actor_id: actor.id,
+      actor_email: actor.email,
       action: 'USER_ROLE_CHANGED',
       target_type: 'user',
       target_id: userId,
-      metadata: { newRole: role },
+      target_label: target.email,
+      metadata: { previousRole: target.role, newRole: nextRole },
     })
     return updated
   }
@@ -148,7 +186,7 @@ export class AdminService {
     return views
   }
 
-  async updateSetting(key: string, value: unknown, adminId: string): Promise<PlatformSetting> {
+  async updateSetting(key: string, value: unknown, actor: Actor): Promise<PlatformSetting> {
     const definition = getSettingDefinition(key)
     if (!definition) {
       throw badRequest(`Unknown platform setting "${key}".`, 'UNKNOWN_SETTING')
@@ -161,8 +199,8 @@ export class AdminService {
 
     const setting = await dataStore.updateSetting(key, validation.value)
     await dataStore.logAudit({
-      actor_id: adminId,
-      actor_email: 'admin@xproperty.com',
+      actor_id: actor.id,
+      actor_email: actor.email,
       action: 'SETTING_UPDATED',
       target_type: 'platform_setting',
       target_id: key,

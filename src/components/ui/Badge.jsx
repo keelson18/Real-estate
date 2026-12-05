@@ -1,3 +1,5 @@
+import { ROLE_LABELS, STATUS_LABELS, TRANSACTION_TYPE_LABELS } from '../../lib/constants'
+
 const VARIANT_CLASSES = {
   blue:    'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:border dark:border-blue-850',
   green:   'bg-green-100 text-green-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border dark:border-emerald-850',
@@ -23,21 +25,27 @@ export default function Badge({ label, variant = 'slate', size = 'sm', className
 
 // Pre-built semantic badges
 export function RoleBadge({ role }) {
-  const map = { buyer: 'blue', owner: 'emerald', admin: 'red' }
-  return <Badge label={role} variant={map[role] ?? 'slate'} />
+  const map = {
+    buyer: 'blue', renter: 'sky', owner: 'emerald', agent: 'violet',
+    agency: 'teal', admin: 'red', super_admin: 'orange',
+  }
+  return <Badge label={ROLE_LABELS[role] ?? role} variant={map[role] ?? 'slate'} />
 }
 
 export function StatusBadge({ status }) {
   const map = {
-    available: 'emerald', rented: 'orange', sold: 'slate',
-    pending: 'yellow', accepted: 'emerald', rejected: 'red',
-    sent: 'emerald', failed: 'red', active: 'emerald', suspended: 'red',
+    draft: 'slate', available: 'emerald', rented: 'orange', sold: 'slate',
+    reserved: 'violet', archived: 'slate', pending: 'yellow',
+    accepted: 'emerald', rejected: 'red', completed: 'blue', cancelled: 'slate',
+    sent: 'emerald', delivered: 'blue', queued: 'yellow', failed: 'red',
+    skipped: 'slate', active: 'emerald', suspended: 'red',
   }
-  return <Badge label={status} variant={map[status] ?? 'slate'} />
+  return <Badge label={STATUS_LABELS[status] ?? status} variant={map[status] ?? 'slate'} />
 }
 
 export function TransactionBadge({ type }) {
-  return <Badge label={type === 'rent' ? 'Rent' : 'Sale'} variant={type === 'rent' ? 'teal' : 'red'} />
+  const variant = { sale: 'red', rent: 'teal', lease: 'blue', short_let: 'violet' }[type] ?? 'slate'
+  return <Badge label={TRANSACTION_TYPE_LABELS[type] ?? type} variant={variant} />
 }
 
 export function ChannelBadge({ channel }) {

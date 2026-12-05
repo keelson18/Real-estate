@@ -8,9 +8,8 @@ import { getImageUrl } from '../../lib/supabase'
 import { propertiesApi, adminApi } from '../../services/api'
 import { useToast } from '../../contexts/ToastContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { writeAuditLog } from '../../lib/audit'
-import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE, PROPERTY_TYPES, TRANSACTION_TYPES, PROPERTY_STATUSES } from '../../lib/constants'
-import { formatDate, formatCurrency } from '../../lib/format'
+import { DEFAULT_PAGE_SIZE, PROPERTY_TYPES, TRANSACTION_TYPES, PROPERTY_STATUSES, PROPERTY_TYPE_LABELS } from '../../lib/constants'
+import { formatDate, formatCurrency, rentalPeriodLabel } from '../../lib/format'
 import { Th } from '../../components/ui/Table'
 import { StatusBadge, TransactionBadge } from '../../components/ui/Badge'
 import { SkeletonTable } from '../../components/ui/Skeleton'
@@ -206,12 +205,12 @@ export default function PropertyManagement() {
                     <div className="text-xs text-neutral-400 dark:text-neutral-500 truncate max-w-[140px]">{p.profiles?.email ?? ''}</div>
                   </td>
                   <td className="py-3 px-4 whitespace-nowrap">
-                    <span className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(p.price)}</span>
-                    {p.transaction_type === 'rent' && <span className="text-xs text-neutral-400 dark:text-neutral-500">/mo</span>}
+                    <span className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(p.price, { currency: p.currency })}</span>
+                    {p.transaction_type !== 'sale' && p.rental_frequency && <span className="text-xs text-neutral-400 dark:text-neutral-500">/{rentalPeriodLabel(p.rental_frequency)}</span>}
                   </td>
                   <td className="py-3 px-4">
                     <div className="flex flex-col gap-1">
-                      <span className="text-xs text-neutral-600 dark:text-neutral-400 capitalize">{p.property_type}</span>
+                      <span className="text-xs text-neutral-600 dark:text-neutral-400">{PROPERTY_TYPE_LABELS[p.property_type] || p.property_type}</span>
                       <TransactionBadge type={p.transaction_type} />
                     </div>
                   </td>

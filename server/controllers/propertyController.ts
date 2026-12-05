@@ -1,6 +1,24 @@
 import { Response, NextFunction } from 'express'
 import { AuthRequest } from '../middleware/authMiddleware'
 import { propertyService } from '../services/propertyService'
+import { Actor } from '../types'
+
+function actorFrom(req: AuthRequest): Actor {
+  const user = req.user!
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    name: user.name,
+    agency_id: user.agency_id,
+  }
+}
+
+function numeric(value: unknown): number | undefined {
+  if (value === undefined || value === null || value === '') return undefined
+  const parsed = Number(value)
+  return Number.isFinite(parsed) ? parsed : undefined
+}
 
 export async function getProperties(req: AuthRequest, res: Response, next: NextFunction) {
   try {
@@ -11,23 +29,54 @@ export async function getProperties(req: AuthRequest, res: Response, next: NextF
       minPrice,
       maxPrice,
       city,
+      region,
+      rentalFrequency,
+      currency,
       q,
       ownerId,
       sortBy,
+      page,
+      pageSize,
     } = req.query
 
-    const properties = await propertyService.getProperties({
+    const filters = {
       status: status ? String(status) : undefined,
       transactionType: transaction ? String(transaction) : undefined,
       propertyType: type ? String(type) : undefined,
-      minPrice: minPrice ? Number(minPrice) : undefined,
-      maxPrice: maxPrice ? Number(maxPrice) : undefined,
+      minPrice: numeric(minPrice),
+      maxPrice: numeric(maxPrice),
       city: city ? String(city) : undefined,
+      region: region ? String(region) : undefined,
+      rentalFrequency: rentalFrequency ? String(rentalFrequency) : undefined,
+      currency: currency ? String(currency) : undefined,
       q: q ? String(q) : undefined,
       ownerId: ownerId ? String(ownerId) : undefined,
       sortBy: sortBy ? String(sortBy) : undefined,
-    })
+    }
 
+    // Pagination is opt-in so existing clients that omit page parameters keep
+    // receiving the full result set during migration.
+    if (page !== undefined || pageSize !== undefined) {
+      const requestedPage = Math.max(1, Math.floor(numeric(page) || 1))
+      const requestedPageSize = Math.min(100, Math.max(1, Math.floor(numeric(pageSize) || 24)))
+      const result = await propertyService.getPropertiesPage(filters, {
+        page: requestedPage,
+        pageSize: requestedPageSize,
+      })
+      return res.json({
+        success: true,
+        data: result.items,
+        count: result.items.length,
+        pagination: {
+          page: result.page,
+          pageSize: result.pageSize,
+          total: result.total,
+          totalPages: Math.max(1, Math.ceil(result.total / result.pageSize)),
+        },
+      })
+    }
+
+    const properties = await propertyService.getProperties(filters)
     res.json({ success: true, data: properties, count: properties.length })
   } catch (err) {
     next(err)
@@ -53,9 +102,7 @@ export async function getPropertyById(req: AuthRequest, res: Response, next: Nex
 export async function createProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     // Ownership is always taken from the verified session, never from the payload
-    const ownerId = req.user!.id
-    const ownerEmail = req.user!.email
-    const property = await propertyService.createProperty(ownerId, ownerEmail, req.body)
+    const property = await propertyService.createProperty(actorFrom(req), req.body)
 
     res.status(201).json({ success: true, data: property, message: 'Property listing created successfully.' })
   } catch (err) {
@@ -66,10 +113,7 @@ export async function createProperty(req: AuthRequest, res: Response, next: Next
 export async function updateProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const id = req.params.id as string
-    const userId = req.user!.id
-    const userRole = req.user!.role
-
-    const property = await propertyService.updateProperty(id, userId, userRole, req.body)
+    const property = await propertyService.updateProperty(id, actorFrom(req), req.body)
     res.json({ success: true, data: property, message: 'Property updated successfully.' })
   } catch (err) {
     next(err)
@@ -79,10 +123,7 @@ export async function updateProperty(req: AuthRequest, res: Response, next: Next
 export async function deleteProperty(req: AuthRequest, res: Response, next: NextFunction) {
   try {
     const id = req.params.id as string
-    const userId = req.user!.id
-    const userRole = req.user!.role
-
-    await propertyService.deleteProperty(id, userId, userRole)
+    await propertyService.deleteProperty(id, actorFrom(req))
     res.json({ success: true, message: 'Property deleted successfully.' })
   } catch (err) {
     next(err)

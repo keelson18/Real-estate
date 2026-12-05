@@ -115,13 +115,16 @@ export async function checkSupabaseHealth() {
  * property_type, area, city, images, size, rooms, status, is_verified, and profiles.
  *
  * @param {Object} filters
- * @param {string} [filters.status] - 'available' | 'sold' | 'rented' | 'pending'
- * @param {string} [filters.transactionType] - 'sale' | 'rent'
- * @param {string} [filters.propertyType] - 'house' | 'apartment' | 'land' | 'shop' | 'office'
+ * @param {string} [filters.status] - 'draft' | 'pending' | 'available' | 'reserved' | 'sold' | 'rented' | 'archived'
+ * @param {string} [filters.transactionType] - 'sale' | 'rent' | 'lease' | 'short_let'
+ * @param {string} [filters.propertyType] - 'house' | 'apartment' | 'land' | 'shop' | 'office' | 'warehouse' | 'commercial' | 'mixed_use'
  * @param {number} [filters.minPrice] - Minimum price threshold
  * @param {number} [filters.maxPrice] - Maximum price threshold
  * @param {string} [filters.city] - City filter
- * @param {string} [filters.q] - Search query matching title, city, area
+ * @param {string} [filters.region] - Ghana region name
+ * @param {string} [filters.rentalFrequency] - 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'semi_annual' | 'annual'
+ * @param {string} [filters.currency] - ISO currency code, e.g. GHS
+ * @param {string} [filters.q] - Search query matching title, city, area, GPS address
  * @param {string} [filters.ownerId] - Filter by specific owner ID
  * @param {string} [filters.sortBy] - 'newest' | 'price_asc' | 'price_desc'
  * @param {number} [filters.limit] - Max records to return
@@ -158,6 +161,18 @@ export async function fetchPropertiesFromDb(filters = {}) {
       query = query.ilike('city', `%${filters.city}%`)
     }
 
+    if (filters.region) {
+      query = query.eq('region', filters.region)
+    }
+
+    if (filters.rentalFrequency) {
+      query = query.eq('rental_frequency', filters.rentalFrequency)
+    }
+
+    if (filters.currency) {
+      query = query.eq('currency', String(filters.currency).toUpperCase())
+    }
+
     if (filters.minPrice !== undefined && filters.minPrice !== null && filters.minPrice !== '') {
       query = query.gte('price', Number(filters.minPrice))
     }
@@ -168,7 +183,7 @@ export async function fetchPropertiesFromDb(filters = {}) {
 
     if (filters.q && filters.q.trim()) {
       const term = filters.q.trim()
-      query = query.or(`title.ilike.%${term}%,city.ilike.%${term}%,area.ilike.%${term}%`)
+      query = query.or(`title.ilike.%${term}%,city.ilike.%${term}%,area.ilike.%${term}%,gps_address.ilike.%${term}%`)
     }
 
     // Sorting

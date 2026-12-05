@@ -7,6 +7,7 @@ import favoriteRoutes from './favoriteRoutes'
 import profileRoutes from './profileRoutes'
 import adminRoutes from './adminRoutes'
 import authRoutes from './authRoutes'
+import configRoutes from './configRoutes'
 import { getPublicStats } from '../controllers/statsController'
 
 const apiRouter = Router()
@@ -19,6 +20,7 @@ apiRouter.use('/reviews', reviewRoutes)
 apiRouter.use('/favorites', favoriteRoutes)
 apiRouter.use('/profiles', profileRoutes)
 apiRouter.use('/admin', adminRoutes)
+apiRouter.use('/config', configRoutes)
 
 // Public marketplace aggregates
 apiRouter.get('/stats/public', getPublicStats)

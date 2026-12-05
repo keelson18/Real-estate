@@ -20,6 +20,13 @@ import { PropertyGridError } from '../components/ui/ErrorState'
 import ErrorBoundary from '../components/ui/ErrorBoundary'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
+import {
+  GHANA_REGIONS,
+  PROPERTY_TYPES,
+  PROPERTY_TYPE_LABELS,
+  TRANSACTION_TYPES,
+  TRANSACTION_TYPE_LABELS,
+} from '../lib/constants'
 import { Box, Button, Chip, Container, IconButton, Paper, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 
 export default function Explore({ defaultTransaction }) {
@@ -41,6 +48,7 @@ export default function Explore({ defaultTransaction }) {
     transactionType: defaultTransaction ?? searchParams.get('transaction') ?? '',
     propertyType: searchParams.get('type') ?? '',
     city: searchParams.get('city') ?? '',
+    region: searchParams.get('region') ?? '',
     minPrice: searchParams.get('minPrice') ?? '',
     maxPrice: searchParams.get('maxPrice') ?? '',
     sortBy: searchParams.get('sortBy') ?? 'newest',
@@ -71,6 +79,7 @@ export default function Explore({ defaultTransaction }) {
       transactionType: filters.transactionType || undefined,
       propertyType: filters.propertyType || undefined,
       city: filters.city || undefined,
+      region: filters.region || undefined,
       minPrice: filters.minPrice ? parseFloat(filters.minPrice) : undefined,
       maxPrice: filters.maxPrice ? parseFloat(filters.maxPrice) : undefined,
       sortBy: filters.sortBy || undefined,
@@ -92,6 +101,7 @@ export default function Explore({ defaultTransaction }) {
         transaction: queryParams.transactionType,
         type: queryParams.propertyType,
         city: queryParams.city,
+        region: queryParams.region,
         minPrice: queryParams.minPrice,
         maxPrice: queryParams.maxPrice,
         sortBy: queryParams.sortBy,
@@ -149,6 +159,7 @@ export default function Explore({ defaultTransaction }) {
       transactionType: defaultTransaction ?? '', 
       propertyType: '', 
       city: '',
+      region: '',
       minPrice: '', 
       maxPrice: '', 
       sortBy: 'newest' 
@@ -228,8 +239,9 @@ export default function Explore({ defaultTransaction }) {
                   onChange={e => updateFilter('transactionType', e.target.value)}
                 >
                   <option value="">All Transactions</option>
-                  <option value="sale">For Sale</option>
-                  <option value="rent">For Rent</option>
+                  {TRANSACTION_TYPES.map((type) => (
+                    <option key={type} value={type}>{TRANSACTION_TYPE_LABELS[type]}</option>
+                  ))}
                 </TextField>
               </div>
 
@@ -242,11 +254,9 @@ export default function Explore({ defaultTransaction }) {
                   onChange={e => updateFilter('propertyType', e.target.value)}
                 >
                   <option value="">All Types</option>
-                  <option value="house">House</option>
-                  <option value="apartment">Apartment</option>
-                  <option value="land">Land</option>
-                  <option value="shop">Shop / Retail</option>
-                  <option value="office">Office Space</option>
+                  {PROPERTY_TYPES.map((type) => (
+                    <option key={type} value={type}>{PROPERTY_TYPE_LABELS[type]}</option>
+                  ))}
                 </TextField>
               </div>
 
@@ -258,13 +268,28 @@ export default function Explore({ defaultTransaction }) {
                   type="text"
                   value={filters.city}
                   onChange={e => updateFilter('city', e.target.value)}
-                  placeholder="e.g. Austin"
+                  placeholder="e.g. Accra"
                 />
               </div>
 
               <div>
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
-                  Min Price ($)
+                  Region
+                </Typography>
+                <TextField select fullWidth size="small" SelectProps={{ native: true }}
+                  value={filters.region}
+                  onChange={e => updateFilter('region', e.target.value)}
+                >
+                  <option value="">All Regions</option>
+                  {GHANA_REGIONS.map((region) => (
+                    <option key={region.code} value={region.name}>{region.name}</option>
+                  ))}
+                </TextField>
+              </div>
+
+              <div>
+                <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
+                  Min Price (GH₵)
                 </Typography>
                 <TextField fullWidth size="small"
                   type="number"
@@ -276,7 +301,7 @@ export default function Explore({ defaultTransaction }) {
 
               <div>
                 <Typography variant="caption" color="text.secondary" fontWeight={700} sx={{ display: 'block', mb: .5 }}>
-                  Max Price ($)
+                  Max Price (GH₵)
                 </Typography>
                 <TextField fullWidth size="small"
                   type="number"

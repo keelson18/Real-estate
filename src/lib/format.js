@@ -1,9 +1,59 @@
-/** Format a number as compact currency: 1500000 → "$1.5M" */
-export function formatCurrency(n) {
+/**
+ * Map of supported currency codes to their display symbol. Ghana-first: the
+ * platform defaults to Ghanaian cedis (GHS) but listings carry a currency so
+ * the formatter stays correct if a listing is priced in another currency.
+ */
+export const CURRENCY_SYMBOLS = {
+  GHS: 'GH₵',
+  USD: '$',
+  EUR: '€',
+  GBP: '£',
+  NGN: '₦',
+}
+
+export function currencySymbol(currency = 'GHS') {
+  return CURRENCY_SYMBOLS[String(currency || 'GHS').toUpperCase()] || String(currency || '').toUpperCase()
+}
+
+/**
+ * Format a number as currency. Defaults to compact notation for large values
+ * (1500000 → "GH₵1.5M"). Pass `{ compact: false }` for a fully grouped value.
+ */
+export function formatCurrency(n, options = {}) {
+  const { currency = 'GHS', compact = true } = options
   const num = typeof n === 'number' && !isNaN(n) ? n : Number(n) || 0
-  if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(1)}M`
-  if (num >= 1_000) return `$${(num / 1_000).toFixed(0)}K`
-  return `$${num.toLocaleString()}`
+  const symbol = currencySymbol(currency)
+  if (compact) {
+    if (num >= 1_000_000_000) return `${symbol}${(num / 1_000_000_000).toFixed(1)}B`
+    if (num >= 1_000_000) return `${symbol}${(num / 1_000_000).toFixed(1)}M`
+    if (num >= 1_000) return `${symbol}${(num / 1_000).toFixed(0)}K`
+  }
+  return `${symbol}${num.toLocaleString('en-GH', { maximumFractionDigits: 0 })}`
+}
+
+const RENTAL_FREQUENCY_LABELS = {
+  daily: 'day',
+  weekly: 'week',
+  monthly: 'month',
+  quarterly: 'quarter',
+  semi_annual: '6 months',
+  annual: 'year',
+}
+
+/** Human-readable rental period suffix, e.g. "month" for `monthly`. */
+export function rentalPeriodLabel(frequency) {
+  return RENTAL_FREQUENCY_LABELS[frequency] || 'month'
+}
+
+const TRANSACTION_LABELS = {
+  sale: 'For Sale',
+  rent: 'For Rent',
+  lease: 'For Lease',
+  short_let: 'Short Let',
+}
+
+export function transactionTypeLabel(transactionType) {
+  return TRANSACTION_LABELS[transactionType] || String(transactionType || '').replace(/_/g, ' ')
 }
 
 /** "3 minutes ago", "2 days ago", "Oct 4" style */

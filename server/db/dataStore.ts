@@ -12,6 +12,27 @@ import {
 } from '../types'
 import { hashPassword, verifyPasswordHash } from '../utils/password'
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+function isUuid(value: unknown): value is string {
+  return typeof value === 'string' && UUID_PATTERN.test(value)
+}
+
+export interface PropertyFilters {
+  status?: string
+  transactionType?: string
+  propertyType?: string
+  minPrice?: number
+  maxPrice?: number
+  city?: string
+  region?: string
+  rentalFrequency?: string
+  currency?: string
+  q?: string
+  ownerId?: string
+  sortBy?: string
+}
+
 /**
  * Data store layer
  * 
@@ -66,11 +87,7 @@ class DataStore {
     })
 
     fixtures.initialProperties.forEach((p) => {
-      const owner = this.profiles.get(p.owner_id)
-      this.properties.set(p.id, {
-        ...p,
-        profiles: owner ? { ...owner, avg_rating: 4.9, review_count: 5 } : undefined,
-      })
+      this.properties.set(p.id, { ...p })
     })
     fixtures.initialReviews.forEach((r) => this.reviews.set(r.id, { ...r }))
     fixtures.initialPlatformSettings.forEach((s) => this.platformSettings.set(s.key, { ...s }))
@@ -122,6 +139,22 @@ class DataStore {
     return updated
   }
 
+  async updateProfileFields(id: string, updates: Partial<UserProfile>): Promise<UserProfile | null> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const { id: _id, created_at: _createdAt, ...safeUpdates } = updates
+      const { data, error } = await serverClient.from('profiles').update(safeUpdates).eq('id', id).select().maybeSingle()
+      if (error) throw error
+      return data as UserProfile | null
+    }
+
+    const existing = this.profiles.get(id)
+    if (!existing) return null
+    const updated = { ...existing, ...updates, id }
+    this.profiles.set(id, updated)
+    return updated
+  }
+
   async listProfiles(): Promise<UserProfile[]> {
     const client = getSupabaseClient()
     if (client) {
@@ -137,17 +170,80 @@ class DataStore {
   }
 
   // --- PROPERTIES ---
-  async listProperties(filters: {
-    status?: string
-    transactionType?: string
-    propertyType?: string
-    minPrice?: number
-    maxPrice?: number
-    city?: string
-    q?: string
-    ownerId?: string
-    sortBy?: string
-  } = {}): Promise<Property[]> {
+  private applyTestPropertyFilters(items: Property[], filters: PropertyFilters): Property[] {
+    let result = items
+
+    if (filters.status) {
+      result = result.filter((p) => p.status === filters.status)
+    }
+    if (filters.transactionType) {
+      result = result.filter((p) => p.transaction_type === filters.transactionType)
+    }
+    if (filters.propertyType) {
+      result = result.filter((p) => p.property_type === filters.propertyType)
+    }
+    if (filters.ownerId) {
+      result = result.filter((p) => p.owner_id === filters.ownerId)
+    }
+    if (filters.region) {
+      const region = filters.region.toLowerCase()
+      result = result.filter((p) => (p.region || '').toLowerCase() === region)
+    }
+    if (filters.rentalFrequency) {
+      result = result.filter((p) => p.rental_frequency === filters.rentalFrequency)
+    }
+    if (filters.currency) {
+      result = result.filter((p) => (p.currency || 'GHS').toUpperCase() === filters.currency!.toUpperCase())
+    }
+    if (filters.minPrice) {
+      result = result.filter((p) => p.price >= (filters.minPrice || 0))
+    }
+    if (filters.maxPrice) {
+      result = result.filter((p) => p.price <= (filters.maxPrice || Infinity))
+    }
+    if (filters.q) {
+      const term = filters.q.toLowerCase()
+      result = result.filter(
+        (p) =>
+          p.title.toLowerCase().includes(term) ||
+          p.city.toLowerCase().includes(term) ||
+          p.area.toLowerCase().includes(term) ||
+          p.description.toLowerCase().includes(term) ||
+          (p.gps_address || '').toLowerCase().includes(term)
+      )
+    }
+
+    return result
+  }
+
+  private sortTestProperties(items: Property[], sortBy?: string): Property[] {
+    const sorted = [...items]
+    if (sortBy === 'price_asc') sorted.sort((a, b) => a.price - b.price)
+    else if (sortBy === 'price_desc') sorted.sort((a, b) => b.price - a.price)
+    else if (sortBy === 'oldest') sorted.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+    else if (sortBy === 'views') sorted.sort((a, b) => (b.views_count || 0) - (a.views_count || 0))
+    else sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    return sorted
+  }
+
+  /** Attaches the listing owner with real rating aggregates (never fabricated). */
+  private attachOwner(property: Property): Property {
+    const owner = this.profiles.get(property.owner_id)
+    if (!owner) return property
+
+    const ownerReviews = Array.from(this.reviews.values()).filter((review) => review.seller_id === owner.id)
+    const reviewCount = ownerReviews.length
+    const avgRating = reviewCount > 0
+      ? Math.round((ownerReviews.reduce((sum, review) => sum + review.rating, 0) / reviewCount) * 10) / 10
+      : null
+
+    return {
+      ...property,
+      profiles: { ...owner, avg_rating: avgRating, review_count: reviewCount },
+    }
+  }
+
+  async listProperties(filters: PropertyFilters = {}): Promise<Property[]> {
     const client = getSupabaseClient()
     if (client) {
       try {
@@ -156,13 +252,18 @@ class DataStore {
         if (filters.transactionType) query = query.eq('transaction_type', filters.transactionType)
         if (filters.propertyType) query = query.eq('property_type', filters.propertyType)
         if (filters.ownerId) query = query.eq('owner_id', filters.ownerId)
+        if (filters.region) query = query.eq('region', filters.region)
+        if (filters.rentalFrequency) query = query.eq('rental_frequency', filters.rentalFrequency)
+        if (filters.currency) query = query.eq('currency', filters.currency.toUpperCase())
         if (filters.minPrice) query = query.gte('price', filters.minPrice)
         if (filters.maxPrice) query = query.lte('price', filters.maxPrice)
         if (filters.q) {
-          query = query.or(`title.ilike.%${filters.q}%,city.ilike.%${filters.q}%,area.ilike.%${filters.q}%`)
+          query = query.or(`title.ilike.%${filters.q}%,city.ilike.%${filters.q}%,area.ilike.%${filters.q}%,gps_address.ilike.%${filters.q}%`)
         }
         if (filters.sortBy === 'price_asc') query = query.order('price', { ascending: true })
         else if (filters.sortBy === 'price_desc') query = query.order('price', { ascending: false })
+        else if (filters.sortBy === 'oldest') query = query.order('created_at', { ascending: true })
+        else if (filters.sortBy === 'views') query = query.order('views_count', { ascending: false })
         else query = query.order('created_at', { ascending: false })
 
         const { data, error } = await query
@@ -173,55 +274,59 @@ class DataStore {
       }
     }
 
-    let items = Array.from(this.properties.values())
+    const items = this.applyTestPropertyFilters(Array.from(this.properties.values()), filters)
+    const withOwners = items.map((property) => this.attachOwner(property))
+    return this.sortTestProperties(withOwners, filters.sortBy)
+  }
 
-    if (filters.status) {
-      items = items.filter((p) => p.status === filters.status)
-    }
-    if (filters.transactionType) {
-      items = items.filter((p) => p.transaction_type === filters.transactionType)
-    }
-    if (filters.propertyType) {
-      items = items.filter((p) => p.property_type === filters.propertyType)
-    }
-    if (filters.ownerId) {
-      items = items.filter((p) => p.owner_id === filters.ownerId)
-    }
-    if (filters.minPrice) {
-      items = items.filter((p) => p.price >= (filters.minPrice || 0))
-    }
-    if (filters.maxPrice) {
-      items = items.filter((p) => p.price <= (filters.maxPrice || Infinity))
-    }
-    if (filters.q) {
-      const term = filters.q.toLowerCase()
-      items = items.filter(
-        (p) =>
-          p.title.toLowerCase().includes(term) ||
-          p.city.toLowerCase().includes(term) ||
-          p.area.toLowerCase().includes(term) ||
-          p.description.toLowerCase().includes(term)
-      )
-    }
+  /**
+   * Server-side paginated listing query. Supabase applies LIMIT/OFFSET and
+   * returns an exact count so the API never needs to load every listing.
+   */
+  async listPropertiesPage(
+    filters: PropertyFilters = {},
+    pagination: { limit: number; offset: number } = { limit: 24, offset: 0 }
+  ): Promise<{ items: Property[]; total: number }> {
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        let query = client.from('properties').select('*, profiles(*)', { count: 'exact' })
+        if (filters.status) query = query.eq('status', filters.status)
+        if (filters.transactionType) query = query.eq('transaction_type', filters.transactionType)
+        if (filters.propertyType) query = query.eq('property_type', filters.propertyType)
+        if (filters.ownerId) query = query.eq('owner_id', filters.ownerId)
+        if (filters.region) query = query.eq('region', filters.region)
+        if (filters.rentalFrequency) query = query.eq('rental_frequency', filters.rentalFrequency)
+        if (filters.currency) query = query.eq('currency', filters.currency.toUpperCase())
+        if (filters.minPrice) query = query.gte('price', filters.minPrice)
+        if (filters.maxPrice) query = query.lte('price', filters.maxPrice)
+        if (filters.q) {
+          query = query.or(`title.ilike.%${filters.q}%,city.ilike.%${filters.q}%,area.ilike.%${filters.q}%,gps_address.ilike.%${filters.q}%`)
+        }
+        if (filters.sortBy === 'price_asc') query = query.order('price', { ascending: true })
+        else if (filters.sortBy === 'price_desc') query = query.order('price', { ascending: false })
+        else if (filters.sortBy === 'oldest') query = query.order('created_at', { ascending: true })
+        else if (filters.sortBy === 'views') query = query.order('views_count', { ascending: false })
+        else query = query.order('created_at', { ascending: false })
 
-    // Attach seller profile & ratings
-    items = items.map((p) => {
-      const owner = this.profiles.get(p.owner_id)
-      return {
-        ...p,
-        profiles: owner ? { ...owner, avg_rating: 4.9, review_count: 5 } : p.profiles,
+        const from = Math.max(0, pagination.offset)
+        const to = from + Math.max(1, pagination.limit) - 1
+        const { data, count, error } = await query.range(from, to)
+        if (error) throw error
+        return { items: (data || []) as Property[], total: count || 0 }
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
       }
-    })
-
-    if (filters.sortBy === 'price_asc') {
-      items.sort((a, b) => a.price - b.price)
-    } else if (filters.sortBy === 'price_desc') {
-      items.sort((a, b) => b.price - a.price)
-    } else {
-      items.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
     }
 
-    return items
+    const filtered = this.applyTestPropertyFilters(Array.from(this.properties.values()), filters)
+    const sorted = this.sortTestProperties(filtered, filters.sortBy)
+    const offset = Math.max(0, pagination.offset)
+    const limit = Math.max(1, pagination.limit)
+    return {
+      items: sorted.slice(offset, offset + limit).map((property) => this.attachOwner(property)),
+      total: sorted.length,
+    }
   }
 
   async getPropertyById(id: string): Promise<Property | null> {
@@ -238,12 +343,7 @@ class DataStore {
 
     const prop = this.properties.get(id)
     if (!prop) return null
-
-    const owner = this.profiles.get(prop.owner_id)
-    return {
-      ...prop,
-      profiles: owner ? { ...owner, avg_rating: 4.9, review_count: 5 } : prop.profiles,
-    }
+    return this.attachOwner(prop)
   }
 
   async createProperty(property: Omit<Property, 'id' | 'created_at'>): Promise<Property> {
@@ -279,7 +379,8 @@ class DataStore {
   async updateProperty(id: string, updates: Partial<Property>): Promise<Property | null> {
     const serverClient = getSupabaseClient()
     if (serverClient && process.env.NODE_ENV !== 'test') {
-      const { id: _id, owner_id: _ownerId, created_at: _createdAt, profiles: _profiles, ...safeUpdates } = updates
+      const { id: _id, owner_id: _ownerId, created_at: _createdAt, profiles: _profiles, ...rest } = updates
+      const safeUpdates = { ...rest, updated_at: new Date().toISOString() }
       const { data, error } = await serverClient.from('properties').update(safeUpdates).eq('id', id).select('*, profiles(*)').maybeSingle()
       if (error) throw error
       return data as Property | null
@@ -288,13 +389,13 @@ class DataStore {
     const existing = this.properties.get(id)
     if (!existing) return null
 
-    const updated = { ...existing, ...updates }
+    const updated = { ...existing, ...updates, updated_at: new Date().toISOString() }
     this.properties.set(id, updated)
 
     const client = getSupabaseClient()
     if (client) {
       try {
-        await client.from('properties').update(updates).eq('id', id)
+        await client.from('properties').update(updated).eq('id', id)
       } catch (_) {}
     }
 
@@ -727,7 +828,13 @@ class DataStore {
     const serverClient = getSupabaseClient()
     if (serverClient && process.env.NODE_ENV !== 'test') {
       const { id: _id, created_at: _createdAt, ...payload } = newLog
-      const { data, error } = await serverClient.from('audit_logs').insert(payload).select().single()
+      // System events have no authenticated actor; never attempt to store a
+      // non-UUID placeholder in the uuid column.
+      const dbPayload = {
+        ...payload,
+        actor_id: isUuid(payload.actor_id) ? payload.actor_id : null,
+      }
+      const { data, error } = await serverClient.from('audit_logs').insert(dbPayload).select().single()
       if (error) throw error
       return data as AuditLog
     }

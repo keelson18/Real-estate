@@ -9,6 +9,7 @@ import { useToast } from '../../contexts/ToastContext'
 import { formatDate, formatDateTime, stringToHue } from '../../lib/format'
 import { RoleBadge, StatusBadge } from '../../components/ui/Badge'
 import ConfirmModal from '../../components/ConfirmModal'
+import { ROLE_LABELS, assignableRolesFor } from '../../lib/constants'
 
 function VerificationBadge({ verified, label }) {
   return (
@@ -40,7 +41,7 @@ function StarRow({ value }) {
   )
 }
 
-export default function UserDetailModal({ user, onClose, onUpdated, onToggleActive }) {
+export default function UserDetailModal({ user, actorRole, onClose, onUpdated, onToggleActive }) {
   const { success, error: toastError } = useToast()
   const [tab, setTab] = useState('profile')
   const [reviews, setReviews] = useState([])
@@ -118,7 +119,7 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
   }
 
   const notifLabel = {
-    sms: 'SMS only', whatsapp: 'WhatsApp only', both: 'SMS & WhatsApp',
+    in_app: 'In-app only', email: 'Email (when configured)', both: 'In-app & email',
   }
 
   const statusColors = {
@@ -159,7 +160,7 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            {user.role !== 'admin' && (
+            {!['admin', 'super_admin'].includes(user.role) && (
               <button
                 onClick={() => onToggleActive(user)}
                 title={user.is_active ? 'Suspend user' : 'Restore user'}
@@ -355,9 +356,10 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
                     onChange={e => setNewRole(e.target.value)}
                     className="w-full px-4 py-3 border border-neutral-200 dark:border-neutral-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 appearance-none bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white pr-10 min-h-[44px]"
                   >
-                    <option value="buyer">Buyer (Renter)</option>
-                    <option value="owner">Owner (Landlord)</option>
-                    <option value="admin">Admin</option>
+                    <option value="buyer">Buyer</option>
+                    {assignableRolesFor(actorRole).filter(r => r !== 'buyer').map(role => (
+                      <option key={role} value={role}>{ROLE_LABELS[role] ?? role}</option>
+                    ))}
                   </select>
                   <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400 pointer-events-none" />
                 </div>
@@ -384,9 +386,13 @@ export default function UserDetailModal({ user, onClose, onUpdated, onToggleActi
 
               <div className="space-y-2">
                 {[
-                  { role: 'buyer', desc: 'Browse listings, message owners, request viewings.' },
+                  { role: 'buyer', desc: 'Browse listings, save favourites and message owners.' },
+                  { role: 'renter', desc: 'Browse rentals, request viewings and message landlords.' },
                   { role: 'owner', desc: 'List properties, respond to inquiries, manage requests.' },
-                  { role: 'admin', desc: 'Full platform access — manage users, verify listings, view all data.' },
+                  { role: 'agent', desc: 'Manage listings and clients on behalf of property owners.' },
+                  { role: 'agency', desc: 'Manage an agency profile and its affiliated agents.' },
+                  { role: 'admin', desc: 'Manage users, verify listings and review audit data.' },
+                  { role: 'super_admin', desc: 'Full platform control, including privileged role assignment.' },
                 ].map(({ role, desc }) => (
                   <div key={role} className={`flex items-start gap-3 p-3 rounded-xl border ${role === newRole ? 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/40' : 'border-neutral-100 dark:border-neutral-800'}`}>
                     <RoleBadge role={role} />

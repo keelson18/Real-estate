@@ -3,8 +3,7 @@ import { Search, SlidersHorizontal, RefreshCw, X, Users, Eye, Ban, BadgeCheck } 
 import { profilesApi, adminApi } from '../../services/api'
 import { useToast } from '../../contexts/ToastContext'
 import { useAuth } from '../../contexts/AuthContext'
-import { writeAuditLog } from '../../lib/audit'
-import { AUDIT_ACTIONS, DEFAULT_PAGE_SIZE } from '../../lib/constants'
+import { DEFAULT_PAGE_SIZE, ROLE_LABELS } from '../../lib/constants'
 import { formatDate, relativeTime } from '../../lib/format'
 import { Th, Avatar } from '../../components/ui/Table'
 import { RoleBadge, StatusBadge } from '../../components/ui/Badge'
@@ -129,7 +128,7 @@ export default function UserManagement() {
         {showFilters && (
           <div className="flex flex-wrap gap-3 p-4 bg-neutral-50 dark:bg-neutral-900/70 rounded-xl border border-neutral-100 dark:border-neutral-800">
             {[
-              { label: 'Role',   key: 'role',     opts: [['buyer','Buyer'],['owner','Owner'],['admin','Admin']] },
+              { label: 'Role',   key: 'role',     opts: Object.entries(ROLE_LABELS) },
               { label: 'Status', key: 'status',   opts: [['active','Active'],['suspended','Suspended']] },
               { label: 'Verified', key: 'verified', opts: [['full','Fully Verified'],['partial','Partially Verified']] },
             ].map(({ label, key, opts }) => (
@@ -222,7 +221,7 @@ export default function UserManagement() {
                         >
                           <Eye className="w-4 h-4" />
                         </button>
-                        {u.role !== 'admin' && (
+                        {!['admin', 'super_admin'].includes(u.role) && (
                           <button
                             onClick={() => toggleActive(u)}
                             title={u.is_active ? 'Suspend' : 'Restore'}
@@ -258,6 +257,7 @@ export default function UserManagement() {
       {selectedUser && (
         <UserDetailModal
           user={selectedUser}
+          actorRole={adminProfile?.role}
           onClose={() => setSelectedUser(null)}
           onUpdated={updated => {
             setUsers(prev => prev.map(u => u.id === updated.id ? updated : u))

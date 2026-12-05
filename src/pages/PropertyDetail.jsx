@@ -8,7 +8,8 @@ import { getImageUrl, whatsappHref } from '../lib/supabase'
 import { propertiesApi, viewingsApi, messagesApi, reviewsApi, favoritesApi } from '../services/api'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../contexts/ToastContext'
-import { formatDate, formatCurrency } from '../lib/format'
+import { formatDate, formatCurrency, rentalPeriodLabel } from '../lib/format'
+import { AREA_UNIT_LABELS, PROPERTY_TYPE_LABELS } from '../lib/constants'
 import ReviewModal from '../components/ReviewModal'
 import { StatusBadge } from '../components/ui/Badge'
 import { PropertyDetailSkeleton } from '../components/ui/Skeleton'
@@ -320,14 +321,20 @@ export default function PropertyDetail() {
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-2xl font-black text-blue-600 dark:text-blue-400">{formatCurrency(property.price)}</div>
-                  {property.transaction_type === 'rent' && <div className="text-xs text-neutral-400 dark:text-neutral-500">/month</div>}
+                  <div className="text-2xl font-black text-blue-600 dark:text-blue-400">
+                    {formatCurrency(property.price, { currency: property.currency, compact: false })}
+                  </div>
+                  {property.transaction_type !== 'sale' && (
+                    <div className="text-xs text-neutral-400 dark:text-neutral-500">
+                      /{rentalPeriodLabel(property.rental_frequency)}
+                    </div>
+                  )}
                 </div>
               </div>
 
               <div className="flex flex-wrap gap-3 mb-5">
                 <div className="flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800 rounded-xl px-3 py-2 border border-neutral-100 dark:border-neutral-750">
-                  <Maximize2 className="w-4 h-4 text-neutral-400" />{property.size} m²
+                  <Maximize2 className="w-4 h-4 text-neutral-400" />{property.size} {AREA_UNIT_LABELS[property.area_unit] || 'm²'}
                 </div>
                 {property.rooms != null && (
                   <div className="flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800 rounded-xl px-3 py-2 border border-neutral-100 dark:border-neutral-750">
@@ -335,7 +342,7 @@ export default function PropertyDetail() {
                   </div>
                 )}
                 <div className="flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300 bg-neutral-50 dark:bg-neutral-800 rounded-xl px-3 py-2 capitalize border border-neutral-100 dark:border-neutral-750">
-                  <Building2 className="w-4 h-4 text-neutral-400" />{property.property_type}
+                  <Building2 className="w-4 h-4 text-neutral-400" />{PROPERTY_TYPE_LABELS[property.property_type] || property.property_type}
                 </div>
               </div>
 

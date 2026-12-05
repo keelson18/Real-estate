@@ -67,3 +67,6 @@ export async function loginAs(baseUrl: string, email: string, password: string) 
 export const TEST_ADMIN = { email: 'admin@xproperty.com', password: 'password123' }
 export const TEST_OWNER = { email: 'owner@test.xproperty.local', password: 'password123' }
 export const TEST_BUYER = { email: 'buyer@test.xproperty.local', password: 'password123' }
+export const TEST_RENTER = { email: 'renter@test.xproperty.local', password: 'password123' }
+export const TEST_AGENT = { email: 'agent@test.xproperty.local', password: 'password123' }
+export const TEST_SUPER_ADMIN = { email: 'superadmin@test.xproperty.local', password: 'password123' }

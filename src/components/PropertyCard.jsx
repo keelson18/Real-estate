@@ -12,16 +12,27 @@ import {
   ArrowRight
 } from 'lucide-react'
 import { getImageUrl } from '../lib/supabaseClient'
+import {
+  formatCurrency,
+  rentalPeriodLabel,
+  transactionTypeLabel,
+} from '../lib/format'
+import {
+  AREA_UNIT_LABELS,
+  PROPERTY_TYPE_LABELS,
+  STATUS_LABELS,
+} from '../lib/constants'
 
 const typeColors = {
-  house:     'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:border dark:border-blue-800/50',
-  apartment: 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 dark:border dark:border-sky-800/50',
-  land:      'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border dark:border-emerald-800/50',
-  shop:      'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 dark:border dark:border-amber-800/50',
-  office:    'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:border dark:border-slate-700',
+  house:      'bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 dark:border dark:border-blue-800/50',
+  apartment:  'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 dark:border dark:border-sky-800/50',
+  land:       'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border dark:border-emerald-800/50',
+  shop:       'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 dark:border dark:border-amber-800/50',
+  office:     'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:border dark:border-slate-700',
+  warehouse:  'bg-orange-100 text-orange-700 dark:bg-orange-950/60 dark:text-orange-300 dark:border dark:border-orange-800/50',
+  commercial: 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 dark:border dark:border-violet-800/50',
+  mixed_use:  'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300 dark:border dark:border-teal-800/50',
 }
-
-const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80'
 
 export default function PropertyCard({ 
   property, 
@@ -32,7 +43,7 @@ export default function PropertyCard({
 }) {
   const [imgSrc, setImgSrc] = useState(() => {
     const raw = property.images?.[0]
-    return raw ? getImageUrl(raw) : FALLBACK_IMAGE
+    return raw ? getImageUrl(raw) : null
   })
   const [imgLoaded, setImgLoaded] = useState(false)
   const [isHovered, setIsHovered] = useState(false)
@@ -43,16 +54,38 @@ export default function PropertyCard({
   const sellerName = property.profiles?.name || 'Verified Seller'
   const imageCount = Array.isArray(property.images) ? property.images.length : 1
 
-  const handleImageError = () => {
-    if (imgSrc !== FALLBACK_IMAGE) {
-      setImgSrc(FALLBACK_IMAGE)
-    }
-  }
+  // Never substitute a stock photo for a listing that has no real image.
+  const handleImageError = () => setImgSrc(null)
 
-  // Format currency safely
-  const formattedPrice = typeof property.price === 'number' && !isNaN(property.price)
-    ? `$${property.price.toLocaleString()}`
-    : `$${(Number(property.price) || 0).toLocaleString()}`
+  const currency = property.currency || 'GHS'
+  const formattedPrice = formatCurrency(property.price, { currency })
+  const rentalSuffix = property.transaction_type === 'sale'
+    ? null
+    : `/ ${rentalPeriodLabel(property.rental_frequency)}`
+  const areaUnit = AREA_UNIT_LABELS[property.area_unit] || 'm²'
+  const typeLabel = PROPERTY_TYPE_LABELS[property.property_type] || property.property_type
+  const transactionLabel = transactionTypeLabel(property.transaction_type)
+  const statusLabel = STATUS_LABELS[property.status] || property.status
+
+  const renderImage = () => {
+    if (!imgSrc) {
+      return (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-neutral-100 dark:bg-neutral-800 text-neutral-400">
+          <ImageIcon className="w-8 h-8" />
+          <span className="text-xs font-medium">No photo provided</span>
+        </div>
+      )
+    }
+    return (
+      <img
+        src={imgSrc}
+        alt={property.title}
+        onError={handleImageError}
+        onLoad={() => setImgLoaded(true)}
+        className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
+      />
+    )
+  }
 
   if (layout === 'list') {
     return (
@@ -64,26 +97,20 @@ export default function PropertyCard({
         {/* List Image Column */}
         <div className="relative w-full sm:w-72 sm:min-w-[288px] h-52 sm:h-auto overflow-hidden shrink-0 bg-neutral-100 dark:bg-neutral-800">
           <Link to={`/property/${property.id}`} className="block w-full h-full">
-            <img
-              src={imgSrc}
-              alt={property.title}
-              onError={handleImageError}
-              onLoad={() => setImgLoaded(true)}
-              className={`w-full h-full object-cover transition-transform duration-500 group-hover:scale-105 ${imgLoaded ? 'opacity-100' : 'opacity-0'}`}
-            />
+            {renderImage()}
           </Link>
           
           {/* Top Badges */}
           <div className="absolute top-3 left-3 flex flex-wrap gap-1.5 z-10 pointer-events-none">
             <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold capitalize shadow-xs backdrop-blur-xs ${typeColors[property.property_type] ?? 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'}`}>
-              {property.property_type}
+              {typeLabel}
             </span>
             <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs backdrop-blur-xs ${
               property.transaction_type === 'rent' 
                 ? 'bg-teal-100 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300 dark:border dark:border-teal-800/50' 
                 : 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 dark:border dark:border-rose-800/50'
             }`}>
-              {property.transaction_type === 'rent' ? 'For Rent' : 'For Sale'}
+              {transactionLabel}
             </span>
           </div>
 
@@ -144,7 +171,7 @@ export default function PropertyCard({
               {property.size && (
                 <span className="flex items-center gap-1 bg-neutral-50 dark:bg-neutral-800/60 px-2.5 py-1 rounded-lg">
                   <Maximize2 className="w-3.5 h-3.5 text-neutral-400" />
-                  <strong>{property.size}</strong> m²
+                  <strong>{property.size}</strong> {areaUnit}
                 </span>
               )}
               {property.rooms != null && (
@@ -155,7 +182,7 @@ export default function PropertyCard({
               )}
               {property.status && property.status !== 'available' && (
                 <span className="capitalize px-2 py-0.5 rounded text-[11px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
-                  Status: {property.status}
+                  Status: {statusLabel}
                 </span>
               )}
             </div>
@@ -169,8 +196,8 @@ export default function PropertyCard({
                 <span className="text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
                   {formattedPrice}
                 </span>
-                {property.transaction_type === 'rent' && (
-                  <span className="text-xs text-neutral-400 font-medium">/ month</span>
+                {rentalSuffix && (
+                  <span className="text-xs text-neutral-400 font-medium">{rentalSuffix}</span>
                 )}
               </div>
             </div>
@@ -208,28 +235,20 @@ export default function PropertyCard({
       {/* Card Image Container */}
       <div className="relative overflow-hidden h-52 sm:h-56 bg-neutral-100 dark:bg-neutral-800">
         <Link to={`/property/${property.id}`} className="block w-full h-full">
-          <img
-            src={imgSrc}
-            alt={property.title}
-            onError={handleImageError}
-            onLoad={() => setImgLoaded(true)}
-            className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out ${
-              imgLoaded ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
+          {renderImage()}
         </Link>
 
         {/* Top Badges */}
         <div className="absolute top-3 left-3 right-12 flex flex-wrap gap-1.5 z-10 pointer-events-none">
           <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold capitalize shadow-xs backdrop-blur-xs ${typeColors[property.property_type] ?? 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300'}`}>
-            {property.property_type}
+            {typeLabel}
           </span>
           <span className={`px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs backdrop-blur-xs ${
             property.transaction_type === 'rent' 
               ? 'bg-teal-100 text-teal-700 dark:bg-teal-950/80 dark:text-teal-300 dark:border dark:border-teal-800/50' 
               : 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300 dark:border dark:border-rose-800/50'
           }`}>
-            {property.transaction_type === 'rent' ? 'For Rent' : 'For Sale'}
+            {transactionLabel}
           </span>
           {property.is_verified && (
             <span className="bg-emerald-500 text-white px-2 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs">
@@ -258,7 +277,7 @@ export default function PropertyCard({
         {/* Status indicator (if not available) */}
         {property.status && property.status !== 'available' && (
           <div className="absolute bottom-3 left-3 bg-neutral-950/85 text-white px-2.5 py-1 rounded-lg text-xs font-semibold capitalize backdrop-blur-xs border border-white/10">
-            {property.status}
+            {statusLabel}
           </div>
         )}
 
@@ -294,7 +313,7 @@ export default function PropertyCard({
             {property.size != null && (
               <span className="flex items-center gap-1 bg-neutral-50 dark:bg-neutral-800/60 px-2 py-1 rounded-md">
                 <Maximize2 className="w-3.5 h-3.5 text-neutral-400" />
-                <span><strong>{property.size}</strong> m²</span>
+                <span><strong>{property.size}</strong> {areaUnit}</span>
               </span>
             )}
             {property.rooms != null && (
@@ -316,8 +335,8 @@ export default function PropertyCard({
               <span className="text-xl sm:text-2xl font-extrabold text-neutral-900 dark:text-white tracking-tight">
                 {formattedPrice}
               </span>
-              {property.transaction_type === 'rent' && (
-                <span className="text-xs text-neutral-400 font-medium">/mo</span>
+              {rentalSuffix && (
+                <span className="text-xs text-neutral-400 font-medium">{rentalSuffix}</span>
               )}
             </div>
           </div>

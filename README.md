@@ -47,9 +47,9 @@ npm run dev
 The Supabase CLI configuration contains project metadata only; this repo does not
 configure a local Postgres service. The migration scripts always pass `--remote` so
 they target the linked hosted project. Review the dry-run output before applying.
-`supabase:demo-users` creates confirmed hosted test accounts for buyer, owner, and
-admin roles and prints generated passwords once. Remove these accounts before using
-the project with real users.
+`supabase:demo-users` creates confirmed hosted test accounts for the buyer, renter,
+owner, agent and admin roles and prints generated passwords once. Remove these
+accounts before using the project with real users.
 
 ## Desktop app (Windows)
 
@@ -84,6 +84,8 @@ npm start
 | `VITE_DESKTOP_URL` | yes for Electron installer | Public HTTPS URL of the deployed XProperty web app |
 | `CORS_ORIGIN` | no | Comma-separated allowed origins |
 | `TRUST_PROXY` | no | Set to `true` behind a trusted reverse proxy |
+| `DEFAULT_CURRENCY` | no | Default listing currency (GHS) |
+| `DEFAULT_AREA_UNIT` | no | Default area unit (sqm) |
 
 ## Authentication and data
 
@@ -114,9 +116,18 @@ npm start
   project demo fixtures. Review the target project before applying migrations.
 
 API authorization is enforced server-side: listings and marketplace aggregates are
-public; property changes are owner/admin scoped; messages, viewings, favorites and
-profile operations are scoped to the authenticated user; admin routes require an admin
-profile.
+public; property changes are owner/agent/agency/admin scoped; messages, viewings,
+favorites and profile operations are scoped to the authenticated user; admin routes
+require a granular administrative permission. The role model is `buyer`, `renter`,
+`owner`, `agent`, `agency`, `admin` and `super_admin`, with `super_admin` as a strict
+superset of `admin`. The database independently restricts sign-up roles and enforces
+RLS as defence in depth.
+
+## Documentation
+
+Architecture, features, security, deployment, testing, implementation progress and
+known issues are documented in [`docs/`](./docs/README.md). Start there before
+extending the API or database.
 
 ## Validation
 
