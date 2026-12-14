@@ -4,7 +4,7 @@ import { adminApi } from '../../services/api'
 import { useToast } from '../../contexts/ToastContext'
 import { formatDateTime } from '../../lib/format'
 import { SkeletonCard } from '../../components/ui/Skeleton'
-import SystemStatusCard from '../../components/admin/SystemStatusCard'
+import SystemStatusCard from './components/SystemStatusCard'
 
 const CATEGORY_ORDER = ['listings', 'notifications', 'contacts', 'billing', 'unrecognised']
 

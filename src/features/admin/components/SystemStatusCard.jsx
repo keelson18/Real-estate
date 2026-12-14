@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   RefreshCw, CheckCircle2, AlertTriangle, Database, Mail, ShieldCheck, Server,
 } from 'lucide-react'
-import { adminApi } from '../../services/api'
-import { formatDateTime, relativeTime } from '../../lib/format'
+import { adminApi } from '../../../services/api'
+import { formatDateTime, relativeTime } from '../../../lib/format'
 
 function StatusRow({ icon: Icon, label, value, detail, tone = 'ok' }) {
   const toneClass = tone === 'warn'

@@ -32,7 +32,8 @@
     "nodemailer": "^10.0.8",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-router-dom": "^7.6.3"
+    "react-router-dom": "^7.6.3",
+    "recharts": "^3.11.3"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.2",

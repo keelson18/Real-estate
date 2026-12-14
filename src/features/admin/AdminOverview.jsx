@@ -4,15 +4,17 @@ import {
   Users, Building2, Bell, Shield,
   Activity, BadgeCheck, Clock,
 } from 'lucide-react'
-import { adminApi, profilesApi } from '../../services/api'
+import { adminApi, profilesApi, propertiesApi } from '../../services/api'
 import StatCard from '../../components/ui/StatCard'
 import { StatusBadge, ChannelBadge } from '../../components/ui/Badge'
 import { relativeTime } from '../../lib/format'
+import { SignUpTrendCard, RoleDistributionCard, PropertyStatusCard } from './charts'
 
 export default function AdminOverview() {
   const [stats, setStats] = useState(null)
   const [recentLogs, setRecentLogs] = useState([])
   const [recentUsers, setRecentUsers] = useState([])
+  const [allUsers, setAllUsers] = useState([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => { fetchAll() }, [])
@@ -20,15 +22,17 @@ export default function AdminOverview() {
   const fetchAll = async () => {
     setLoading(true)
     try {
-      const [statsData, logsData, usersData] = await Promise.all([
+      const [statsData, logsData, usersData, propertiesData] = await Promise.all([
         adminApi.getStats().catch(() => null),
         adminApi.getNotificationLogs().catch(() => []),
         profilesApi.list().catch(() => []),
+        propertiesApi.list({ limit: 1 }).catch(() => null),
       ])
 
       if (statsData) setStats(statsData)
       setRecentLogs((logsData || []).slice(0, 6))
       setRecentUsers((usersData || []).slice(0, 5))
+      setAllUsers(usersData || [])
     } catch (_) {}
     setLoading(false)
   }
@@ -96,6 +100,13 @@ export default function AdminOverview() {
           icon={Activity} iconBg="bg-sky-50 dark:bg-sky-950/60" iconColor="text-sky-600 dark:text-sky-400"
           trend={deliveryRate != null && deliveryRate >= 90 ? 'up' : deliveryRate != null ? 'down' : 'neutral'}
           loading={loading} />
+      </div>
+
+      {/* Charts row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <SignUpTrendCard users={allUsers} loading={loading} />
+        <RoleDistributionCard users={allUsers} loading={loading} />
+        <PropertyStatusCard stats={stats} loading={loading} />
       </div>
 
       {/* Bottom two-column section */}
