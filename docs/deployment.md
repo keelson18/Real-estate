@@ -3,7 +3,7 @@
 ## 1. Prerequisites
 
 - Node.js 20+ and npm.
-- A hosted Supabase project (PostgreSQL + Auth + Storage). This repository does **not** include a local Postgres service; the server refuses to start without a reachable Supabase project.
+- A hosted Supabase project (PostgreSQL + Auth + Storage). This repository does **not** include a local Postgres service; database-backed actions require a reachable Supabase project. The server can start in degraded mode while Supabase is unavailable.
 - Supabase CLI (`npx supabase ...`).
 - Optional: an SMTP provider configured inside Supabase Auth for verification/recovery emails.
 

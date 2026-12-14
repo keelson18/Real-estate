@@ -1,4 +1,4 @@
-import { getSupabaseClient } from '../db/supabaseClient'
+import { getSupabaseApiKeyHeaders, getSupabaseClient, getSupabaseServerUrl } from '../db/supabaseClient'
 const PROBE_TIMEOUT_MS = 3000
 const TABLE_PROBE_TIMEOUT_MS = 2500
 
@@ -21,7 +21,7 @@ function withTimeout<T>(promise: PromiseLike<T>, timeoutMs: number, label: strin
 export class SupabaseMigrationService {
   async getStatus() {
     const client = getSupabaseClient(false)
-    const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || ''
+    const url = getSupabaseServerUrl()
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 
     const tableNames = [
@@ -60,10 +60,7 @@ export class SupabaseMigrationService {
       const timeoutId = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS)
       try {
         const pingRes = await fetch(`${url}/rest/v1/`, {
-          headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`,
-          },
+          headers: getSupabaseApiKeyHeaders(key),
           signal: controller.signal,
         })
         latencyMs = Date.now() - startTime

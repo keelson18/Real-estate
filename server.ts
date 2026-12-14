@@ -13,7 +13,7 @@ async function startServer() {
   validateSupabaseServerConfig()
   const supabaseReachable = await checkSupabaseReachability()
   if (!supabaseReachable) {
-    throw new Error('Try Again')
+    console.warn('Supabase is currently unreachable; starting the server in degraded mode.')
   }
   const app = createApp()
 
@@ -43,4 +43,7 @@ async function startServer() {
   })
 }
 
-startServer()
+startServer().catch((error: unknown) => {
+  console.error('Failed to start server:', error)
+  process.exitCode = 1
+})

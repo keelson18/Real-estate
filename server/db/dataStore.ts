@@ -9,6 +9,7 @@ import {
   NotificationLog,
   AuditLog,
   PlatformSetting,
+  PropertyStatusHistory,
 } from '../types'
 import { hashPassword, verifyPasswordHash } from '../utils/password'
 
@@ -20,6 +21,7 @@ function isUuid(value: unknown): value is string {
 
 export interface PropertyFilters {
   status?: string
+  statuses?: string[]
   transactionType?: string
   propertyType?: string
   minPrice?: number
@@ -31,6 +33,10 @@ export interface PropertyFilters {
   q?: string
   ownerId?: string
   sortBy?: string
+}
+
+type ViewingRequestSummary = Pick<ViewingRequest, 'id' | 'status' | 'created_at'> & {
+  properties: Pick<Property, 'title' | 'price'>[]
 }
 
 /**
@@ -46,6 +52,7 @@ class DataStore {
   private messages: Map<string, Message> = new Map()
   private reviews: Map<string, Review> = new Map()
   private favorites: Set<string> = new Set() // "userId:propertyId"
+  private propertyStatusHistory: PropertyStatusHistory[] = []
   private notificationLogs: Map<string, NotificationLog> = new Map()
   private auditLogs: AuditLog[] = []
   private platformSettings: Map<string, PlatformSetting> = new Map()
@@ -176,6 +183,9 @@ class DataStore {
     if (filters.status) {
       result = result.filter((p) => p.status === filters.status)
     }
+    if (filters.statuses) {
+      result = result.filter((p) => filters.statuses!.includes(p.status))
+    }
     if (filters.transactionType) {
       result = result.filter((p) => p.transaction_type === filters.transactionType)
     }
@@ -248,7 +258,8 @@ class DataStore {
     if (client) {
       try {
         let query = client.from('properties').select('*, profiles(*)')
-        if (filters.status) query = query.eq('status', filters.status)
+        if (filters.statuses) query = query.in('status', filters.statuses)
+        else if (filters.status) query = query.eq('status', filters.status)
         if (filters.transactionType) query = query.eq('transaction_type', filters.transactionType)
         if (filters.propertyType) query = query.eq('property_type', filters.propertyType)
         if (filters.ownerId) query = query.eq('owner_id', filters.ownerId)
@@ -291,7 +302,8 @@ class DataStore {
     if (client) {
       try {
         let query = client.from('properties').select('*, profiles(*)', { count: 'exact' })
-        if (filters.status) query = query.eq('status', filters.status)
+        if (filters.statuses) query = query.in('status', filters.statuses)
+        else if (filters.status) query = query.eq('status', filters.status)
         if (filters.transactionType) query = query.eq('transaction_type', filters.transactionType)
         if (filters.propertyType) query = query.eq('property_type', filters.propertyType)
         if (filters.ownerId) query = query.eq('owner_id', filters.ownerId)
@@ -435,6 +447,75 @@ class DataStore {
     return prop.views_count
   }
 
+  // --- PROPERTY STATUS HISTORY ---
+  async recordPropertyStatusChange(
+    entry: Omit<PropertyStatusHistory, 'id' | 'created_at'>
+  ): Promise<PropertyStatusHistory> {
+    const serverClient = getSupabaseClient()
+    if (serverClient && process.env.NODE_ENV !== 'test') {
+      const payload = {
+        property_id: entry.property_id,
+        from_status: entry.from_status,
+        to_status: entry.to_status,
+        // System identities in tests are not UUIDs; never attempt to write a
+        // non-UUID into the uuid column.
+        changed_by: isUuid(entry.changed_by) ? entry.changed_by : null,
+        changed_by_email: entry.changed_by_email,
+        reason: entry.reason,
+      }
+      const { data, error } = await serverClient
+        .from('property_status_history')
+        .insert(payload)
+        .select()
+        .single()
+      if (error) throw error
+      return data as PropertyStatusHistory
+    }
+
+    const newEntry: PropertyStatusHistory = {
+      ...entry,
+      id: `pstat-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      created_at: new Date().toISOString(),
+    }
+    this.propertyStatusHistory.push(newEntry)
+
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        await client.from('property_status_history').insert({
+          property_id: newEntry.property_id,
+          from_status: newEntry.from_status,
+          to_status: newEntry.to_status,
+          changed_by: isUuid(newEntry.changed_by) ? newEntry.changed_by : null,
+          changed_by_email: newEntry.changed_by_email,
+          reason: newEntry.reason,
+        })
+      } catch (_) {}
+    }
+
+    return newEntry
+  }
+
+  async listPropertyStatusHistory(propertyId: string): Promise<PropertyStatusHistory[]> {
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('property_status_history')
+          .select('*')
+          .eq('property_id', propertyId)
+          .order('created_at', { ascending: true })
+        if (error) throw error
+        return (data || []) as PropertyStatusHistory[]
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
+    }
+    return this.propertyStatusHistory
+      .filter((entry) => entry.property_id === propertyId)
+      .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
+  }
+
   // --- VIEWING REQUESTS ---
   async listViewingRequests(userId: string, role?: string): Promise<ViewingRequest[]> {
     const client = getSupabaseClient()
@@ -445,7 +526,7 @@ class DataStore {
         else query = query.eq('user_id', userId)
         const { data, error } = await query
         if (error) throw error
-        return (data || []) as ViewingRequest[]
+        return data || []
       } catch (err) {
         if (process.env.NODE_ENV !== 'test') throw err
       }
@@ -459,6 +540,38 @@ class DataStore {
       })
     }
     return items.filter((v) => v.user_id === userId)
+  }
+
+  /** Administrative view of a single account's viewing requests. */
+  async listViewingRequestsForUser(userId: string): Promise<ViewingRequestSummary[]> {
+    const client = getSupabaseClient()
+    if (client) {
+      try {
+        const { data, error } = await client
+          .from('viewing_requests')
+          .select('id, status, created_at, properties(title, price)')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .limit(50)
+        if (error) throw error
+        return data || []
+      } catch (err) {
+        if (process.env.NODE_ENV !== 'test') throw err
+      }
+    }
+    return Array.from(this.viewingRequests.values())
+      .filter((viewing) => viewing.user_id === userId)
+      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+      .slice(0, 50)
+      .map((viewing) => {
+        const property = this.properties.get(viewing.property_id)
+        return {
+          id: viewing.id,
+          status: viewing.status,
+          created_at: viewing.created_at,
+          properties: property ? [{ title: property.title, price: property.price }] : [],
+        }
+      })
   }
 
   async createViewingRequest(req: Omit<ViewingRequest, 'id' | 'created_at'>): Promise<ViewingRequest> {    const newReq: ViewingRequest = {

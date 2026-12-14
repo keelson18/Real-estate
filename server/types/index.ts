@@ -97,6 +97,17 @@ export interface Property {
   }
 }
 
+export interface PropertyStatusHistory {
+  id: string
+  property_id: string
+  from_status: PropertyStatus | null
+  to_status: PropertyStatus
+  changed_by: string
+  changed_by_email?: string
+  reason?: string
+  created_at: string
+}
+
 export interface ViewingRequest {
   id: string
   property_id: string
