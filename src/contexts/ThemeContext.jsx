@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
-import { createTheme, CssBaseline, ThemeProvider as MuiThemeProvider } from '@mui/material'
+import { CssBaseline, ThemeProvider as MuiThemeProvider } from '@mui/material'
+import { buildTheme } from '../theme'
 
 const ThemeContext = createContext({
   theme: 'system',
@@ -35,17 +36,7 @@ export function ThemeProvider({ children }) {
   }, [])
 
   const isDark = theme === 'dark' || (theme === 'system' && systemDark)
-  const muiTheme = useMemo(() => createTheme({
-    palette: {
-      mode: isDark ? 'dark' : 'light',
-      primary: { main: '#2563eb' },
-      background: isDark
-        ? { default: '#0a0a0a', paper: '#171717' }
-        : { default: '#fafafa', paper: '#ffffff' },
-    },
-    shape: { borderRadius: 12 },
-    typography: { fontFamily: "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
-  }), [isDark])
+  const muiTheme = useMemo(() => buildTheme(isDark ? 'dark' : 'light'), [isDark])
 
   useEffect(() => {
     const root = document.documentElement
